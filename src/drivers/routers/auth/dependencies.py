@@ -5,6 +5,9 @@ from typing import Annotated
 from fastapi import Depends
 
 from adapters.repositories.user_repository import SqlAlchemyUserRepository
+from application.use_cases.auth.exchange_oauth_handoff_use_case import (
+    ExchangeOAuthHandoffUseCase,
+)
 from application.use_cases.auth.google_callback_use_case import GoogleCallbackUseCase
 from application.use_cases.auth.google_signin_use_case import GoogleSigninUseCase
 from application.use_cases.auth.logout_all_user_sessions_use_case import (
@@ -58,6 +61,7 @@ def get_google_callback_use_case(
         user_repository=user_repository,
         user_session_repository=user_session_repository,
         session_ttl_seconds=settings.session_ttl_seconds,
+        handoff_ttl_seconds=settings.mobile_handoff_ttl_seconds,
     )
 
 
@@ -95,6 +99,10 @@ def get_logout_all_user_sessions_use_case(
     return LogoutAllUserSessionsUseCase(user_session_repository=user_session_repository)
 
 
+def get_exchange_oauth_handoff_use_case(cache_service: CacheService) -> ExchangeOAuthHandoffUseCase:
+    return ExchangeOAuthHandoffUseCase(cache_service=cache_service)
+
+
 GoogleSignin = Annotated[
     GoogleSigninUseCase,
     Depends(get_google_signin_use_case),
@@ -114,4 +122,8 @@ LogoutUserSession = Annotated[
 LogoutAllUserSessions = Annotated[
     LogoutAllUserSessionsUseCase,
     Depends(get_logout_all_user_sessions_use_case),
+]
+ExchangeOAuthHandoff = Annotated[
+    ExchangeOAuthHandoffUseCase,
+    Depends(get_exchange_oauth_handoff_use_case),
 ]

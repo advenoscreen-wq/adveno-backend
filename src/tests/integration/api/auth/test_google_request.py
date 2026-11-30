@@ -17,7 +17,10 @@ async def test_google_request_redirects_with_pkce_and_state_cookie(
     oauth_provider: Mock,
     redis_service: RedisCacheService,
 ) -> None:
-    response = await client.get("/api/v1/auth/google/request")
+    response = await client.get(
+        "/api/v1/auth/google/request",
+        params={"redirect_uri": "https://attacker.example/callback"},
+    )
 
     authorization_params = parse_qs(urlparse(response.headers["location"]).query)
     assert response.status_code == 307
@@ -28,6 +31,11 @@ async def test_google_request_redirects_with_pkce_and_state_cookie(
     oauth_provider.get_authorization_url.assert_awaited_once()
     cached_attempt = await redis_service.get(f"oauth:state:{state}")
     assert cached_attempt is not None
-    assert json.loads(cached_attempt)["redirect_uri"] == (
-        "http://localhost:8000/api/v1/auth/google/callback"
+    attempt = json.loads(cached_attempt)
+    assert attempt["platform"] == "WEB"
+    assert "redirect_uri" not in attempt
+    oauth_provider.get_authorization_url.assert_awaited_once()
+    assert (
+        oauth_provider.get_authorization_url.await_args.kwargs["redirect_uri"]
+        == "http://localhost:8000/api/v1/auth/google/callback"
     )

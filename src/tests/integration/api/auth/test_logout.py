@@ -50,3 +50,26 @@ async def test_logout_revokes_cookie_session_and_clears_cookie(
     )
     assert rejected.status_code == 401
     assert rejected.json()["error"]["code"] == "INVALID_REFRESH_TOKEN"
+
+
+async def test_logout_revokes_mobile_body_session_without_cookie(
+    client: httpx.AsyncClient,
+    integration_session: AsyncSession,
+) -> None:
+    raw_token = "mobile-logout-refresh-token"
+    session = await SqlAlchemyUserSessionRepository(integration_session).save(
+        UserSession(
+            user_id=USER_ID,
+            refresh_token_hash=hash_refresh_token(raw_token),
+            expires_at=datetime.now(UTC) + timedelta(minutes=30),
+        )
+    )
+    await integration_session.commit()
+
+    response = await client.post("/api/v1/auth/logout", json={"refresh_token": raw_token})
+
+    assert response.status_code == 204
+    assert "max-age=0" in response.headers["set-cookie"].lower()
+    integration_session.expire_all()
+    stored_session = await integration_session.get(UserSessionModel, session.id)
+    assert stored_session is not None and stored_session.revoked_at is not None

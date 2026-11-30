@@ -15,6 +15,7 @@ from adapters.services.pin_hasher import ScryptPinHasher
 from adapters.services.redis_cache_service import RedisCacheService
 from application.exceptions.authentication import (
     AuthenticationRequiredError,
+    UserAccessDeniedError,
 )
 from config.settings import Settings, get_settings
 from domain import User
@@ -105,7 +106,7 @@ async def get_current_user(
     """Validate the bearer token and return its active application user."""
     user = await user_repository.get_by_id(user_id)
     if user is None or not user.is_active:
-        raise AuthenticationRequiredError()
+        raise UserAccessDeniedError()
     return user
 
 

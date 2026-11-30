@@ -41,13 +41,22 @@ class Settings(BaseSettings):
     supabase_anon_key: SecretStr = SecretStr("")
     media_storage_bucket: str = Field(default="adveno", min_length=1)
     oauth_provider: str = "google"
-    oauth_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"
+    oauth_redirect_uri: str = "https://api.irshadismail.bid/api/v1/auth/google/callback"
     oauth_state_ttl_seconds: int = Field(default=600, ge=60)
     oauth_state_cookie_name: str = "adveno_oauth_state"
+    oauth_mobile_cookie_name: str = "adveno_oauth_mobile"
     session_ttl_seconds: int = Field(default=3600, ge=60)
     session_cookie_name: str = "adveno_session"
     session_cookie_secure: bool = False
-    frontend_after_login_url: str = "http://localhost:3000/login"
+    oauth_web_redirect_uri: str = Field(
+        default="http://localhost:3000/login",
+        min_length=1,
+    )
+    oauth_flutter_mobile_redirect_uri: str = Field(
+        default="com.adveno.advenouserapp://auth-callback",
+        min_length=1,
+    )
+    mobile_handoff_ttl_seconds: int = Field(default=60, ge=1, le=300)
     log_level: str = "INFO"
 
     @field_validator("environment")

@@ -5,6 +5,9 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from application.dtos.oauth import OAuthTokenResult, OAuthUserInfo
+from application.use_cases.auth.exchange_oauth_handoff_use_case import (
+    ExchangeOAuthHandoffUseCase,
+)
 from application.use_cases.auth.google_callback_use_case import GoogleCallbackUseCase
 from application.use_cases.auth.google_signin_use_case import GoogleSigninUseCase
 from application.use_cases.auth.logout_all_user_sessions_use_case import (
@@ -95,6 +98,7 @@ def cache_service() -> Mock:
         "get",
         "delete",
         "pop",
+        "pop_json_field_if_matches",
         "increment_with_ttl",
     )
 
@@ -219,6 +223,7 @@ def google_callback_use_case(
         user_repository=user_repo,
         user_session_repository=user_session_repo,
         session_ttl_seconds=3600,
+        handoff_ttl_seconds=60,
     )
 
 
@@ -232,6 +237,11 @@ def google_signin_use_case(
         cache_service=cache_service,
         state_ttl_seconds=600,
     )
+
+
+@pytest.fixture
+def exchange_oauth_handoff_use_case(cache_service: Mock) -> ExchangeOAuthHandoffUseCase:
+    return ExchangeOAuthHandoffUseCase(cache_service=cache_service)
 
 
 @pytest.fixture

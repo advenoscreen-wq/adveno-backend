@@ -1,13 +1,20 @@
 """Use case for completing Google OAuth sign-in."""
 
 import json
+import secrets
 from datetime import timedelta
 from uuid import UUID
 
-from application.dtos.oauth import OAuthTokenResult
-from application.exceptions.oauth import InvalidOAuthStateError, OAuthProviderError
+from application.dtos.oauth import MobileOAuthHandoff, OAuthPlatform
+from application.exceptions.oauth import (
+    InvalidOAuthStateError,
+    OAuthProviderError,
+)
 from application.use_cases.auth.commands import GoogleCallbackCommand
+from application.use_cases.auth.handoff_code import hash_handoff_code
+from application.use_cases.auth.pkce import is_valid_code_challenge
 from application.use_cases.auth.refresh_token_hash import hash_refresh_token
+from application.use_cases.auth.results import GoogleCallbackResult
 from domain import User, UserSession
 from domain.entities.common import utc_now
 from ports.repositories.user_repository import UserRepository
@@ -25,14 +32,16 @@ class GoogleCallbackUseCase:
         user_repository: UserRepository,
         user_session_repository: UserSessionRepository,
         session_ttl_seconds: int,
+        handoff_ttl_seconds: int,
     ) -> None:
         self._provider = provider
         self._cache_service = cache_service
         self._user_repository = user_repository
         self._user_session_repository = user_session_repository
         self._session_ttl_seconds = session_ttl_seconds
+        self._handoff_ttl_seconds = handoff_ttl_seconds
 
-    async def __call__(self, command: GoogleCallbackCommand) -> OAuthTokenResult:
+    async def __call__(self, command: GoogleCallbackCommand) -> GoogleCallbackResult:
         """Consume the callback state and exchange its code for tokens."""
         stored_attempt = await self._cache_service.pop(f"oauth:state:{command.state}")
         if stored_attempt is None:
@@ -46,9 +55,23 @@ class GoogleCallbackUseCase:
         if (
             not isinstance(attempt, dict)
             or attempt.get("state") != command.state
-            or attempt.get("redirect_uri") != command.redirect_uri
             or not isinstance(attempt.get("code_verifier"), str)
             or not attempt.get("code_verifier")
+        ):
+            raise InvalidOAuthStateError("OAuth state is invalid or expired")
+
+        try:
+            platform = OAuthPlatform(attempt.get("platform"))
+        except (TypeError, ValueError) as error:
+            raise InvalidOAuthStateError("OAuth state is invalid or expired") from error
+
+        handoff_challenge = attempt.get("handoff_challenge")
+        if (platform is OAuthPlatform.FLUTTER_MOBILE) != (handoff_challenge is not None):
+            raise InvalidOAuthStateError("OAuth state is invalid or expired")
+        if handoff_challenge is not None and (
+            not isinstance(handoff_challenge, str)
+            or not is_valid_code_challenge(handoff_challenge)
+            or platform is not OAuthPlatform.FLUTTER_MOBILE
         ):
             raise InvalidOAuthStateError("OAuth state is invalid or expired")
 
@@ -80,4 +103,45 @@ class GoogleCallbackUseCase:
                 expires_at=now + timedelta(seconds=self._session_ttl_seconds),
             )
         )
-        return tokens
+        if handoff_challenge is None:
+            return GoogleCallbackResult(
+                access_token=tokens.access_token,
+                refresh_token=tokens.refresh_token,
+                token_type=tokens.token_type,
+                expires_in=tokens.expires_in,
+                scope=tokens.scope,
+                platform=platform,
+            )
+
+        handoff_code = secrets.token_urlsafe(32)
+        handoff = MobileOAuthHandoff(
+            code_challenge=handoff_challenge,
+            access_token=tokens.access_token,
+            refresh_token=tokens.refresh_token,
+            token_type=tokens.token_type,
+            expires_in=tokens.expires_in,
+            scope=tokens.scope,
+        )
+        await self._cache_service.set(
+            f"oauth:handoff:{hash_handoff_code(handoff_code)}",
+            json.dumps(
+                {
+                    "code_challenge": handoff.code_challenge,
+                    "access_token": handoff.access_token,
+                    "refresh_token": handoff.refresh_token,
+                    "token_type": handoff.token_type,
+                    "expires_in": handoff.expires_in,
+                    "scope": handoff.scope,
+                }
+            ),
+            ttl_seconds=self._handoff_ttl_seconds,
+        )
+        return GoogleCallbackResult(
+            access_token=tokens.access_token,
+            refresh_token=tokens.refresh_token,
+            token_type=tokens.token_type,
+            expires_in=tokens.expires_in,
+            scope=tokens.scope,
+            handoff_code=handoff_code,
+            platform=platform,
+        )

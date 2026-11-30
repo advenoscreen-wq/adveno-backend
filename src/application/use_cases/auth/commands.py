@@ -3,12 +3,16 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from application.dtos.oauth import OAuthPlatform
+
 
 @dataclass(frozen=True)
 class GoogleSigninCommand:
     """Request a Google OAuth authorization URL."""
 
-    redirect_uri: str
+    platform: OAuthPlatform
+    provider_callback_uri: str
+    handoff_challenge: str | None = None
 
 
 @dataclass(frozen=True)
@@ -17,7 +21,6 @@ class GoogleCallbackCommand:
 
     code: str
     state: str
-    redirect_uri: str
 
 
 @dataclass(frozen=True)
@@ -25,6 +28,21 @@ class RefreshTokenCommand:
     """Refresh a Supabase Auth session using its refresh token."""
 
     refresh_token: str
+
+
+@dataclass(frozen=True)
+class ExchangeOAuthHandoffCommand:
+    """Redeem a mobile OAuth handoff using its PKCE verifier."""
+
+    handoff_code: str
+    code_verifier: str
+
+
+@dataclass(frozen=True)
+class LogoutSessionCommand:
+    """Revoke the session identified by a refresh token."""
+
+    refresh_token: str | None
 
 
 @dataclass(frozen=True)

@@ -25,7 +25,10 @@ async def test_google_callback_sets_refresh_cookie_and_redirects(
 
     response = await client.get(
         "/api/v1/auth/google/callback",
-        params={"code": "authorization-code"},
+        params={
+            "code": "authorization-code",
+            "redirect_uri": "https://attacker.example/callback",
+        },
     )
 
     assert response.status_code == 303

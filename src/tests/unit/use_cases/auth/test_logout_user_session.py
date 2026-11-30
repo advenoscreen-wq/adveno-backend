@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from application.use_cases.auth.commands import LogoutAllSessionsCommand
+from application.use_cases.auth.commands import LogoutAllSessionsCommand, LogoutSessionCommand
 from application.use_cases.auth.logout_all_user_sessions_use_case import (
     LogoutAllUserSessionsUseCase,
 )
@@ -29,7 +29,7 @@ async def test_logout_revokes_the_session_for_the_cookie_token(
     )
     user_session_repo.get_by_refresh_token_hash.return_value = session
 
-    await logout_user_session_use_case("refresh-secret")
+    await logout_user_session_use_case(LogoutSessionCommand("refresh-secret"))
 
     user_session_repo.get_by_refresh_token_hash.assert_awaited_once_with(
         hash_refresh_token("refresh-secret"), for_update=True
@@ -45,8 +45,8 @@ async def test_logout_without_a_valid_session_is_idempotent(
 ) -> None:
     user_session_repo.get_by_refresh_token_hash.return_value = None
 
-    await logout_user_session_use_case(None)
-    await logout_user_session_use_case("unknown-refresh-secret")
+    await logout_user_session_use_case(LogoutSessionCommand(None))
+    await logout_user_session_use_case(LogoutSessionCommand("unknown-refresh-secret"))
 
     assert user_session_repo.get_by_refresh_token_hash.await_count == 1
     user_session_repo.update.assert_not_awaited()

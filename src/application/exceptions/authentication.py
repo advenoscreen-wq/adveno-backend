@@ -4,7 +4,7 @@ from application.common.exceptions import AppError
 
 
 class AuthenticationRequiredError(AppError):
-    """Raised when a request has no valid active application user."""
+    """Raised when request authentication is missing or invalid."""
 
     def __init__(self) -> None:
         super().__init__(
@@ -22,6 +22,17 @@ class InvalidAccessTokenError(AppError):
             "Access token is invalid or expired.",
             code="INVALID_ACCESS_TOKEN",
             status_code=401,
+        )
+
+
+class UserAccessDeniedError(AppError):
+    """Raised when a valid access token belongs to an unauthorized app user."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This user is not allowed to access the application.",
+            code="USER_ACCESS_DENIED",
+            status_code=403,
         )
 
 

@@ -47,9 +47,12 @@ Authorization: Bearer <supabase-access-token>
 The backend verifies this JWT locally. It expects the configured Supabase
 signing key (`kid`, EC P-256 `x` and `y` coordinates), algorithm `ES256`,
 issuer `<SUPABASE_URL>/auth/v1`, audience `authenticated`, and the `exp`, `iat`,
-and `sub` claims. The `sub` must be a UUID for an active application user. A
-missing, invalid, expired, or unrecognized app-user token returns
-`401 AUTHENTICATION_REQUIRED`.
+and `sub` claims. The `sub` must be a UUID. A missing, invalid, or expired
+app-user token returns `401 AUTHENTICATION_REQUIRED`; refresh the token or
+sign in again. A valid token whose
+user is missing from `app_users` or inactive returns `403 USER_ACCESS_DENIED`;
+show Access Denied. Network failures remain connection errors and must not be
+treated as authorization failures.
 
 ### Screen-device authentication
 
@@ -289,8 +292,9 @@ Response schema: `VerifyScreenPairingSessionResponse`.
 `screen_exists` is computed as whether `screen_id` is non-null; it does not
 perform a separate screen-record lookup. An expired pending/connecting session
 is returned with `status: EXPIRED` and HTTP 200. Errors: `401
-AUTHENTICATION_REQUIRED`, `404 PAIRING_SESSION_NOT_FOUND`, and `422` for a
-missing `X-Pairing-Token`.
+AUTHENTICATION_REQUIRED` for missing/invalid authentication,
+`403 USER_ACCESS_DENIED` for a missing/inactive app user,
+`404 PAIRING_SESSION_NOT_FOUND`, and `422` for a missing `X-Pairing-Token`.
 
 ### 4. Approve a pairing session (dashboard/app-user endpoint)
 
@@ -331,7 +335,8 @@ The session references that existing screen and its current active credential
 is revoked (history is retained). Approval still returns `CONNECTING` and null
 `paired_at`; the new credential issuance completes reconnect.
 
-Errors: `401 AUTHENTICATION_REQUIRED`; `404 PAIRING_SESSION_NOT_FOUND` or
+Errors: `401 AUTHENTICATION_REQUIRED` for missing/invalid authentication;
+`403 USER_ACCESS_DENIED` for a missing/inactive app user; `404 PAIRING_SESSION_NOT_FOUND` or
 `SCREEN_NOT_FOUND`; `409 PAIRING_SESSION_NOT_PENDING` or `SCREEN_NOT_ELIGIBLE`;
 `410 PAIRING_SESSION_EXPIRED`; `422 PAIRING_TYPE_REQUIRED`, `SCREEN_ID_REQUIRED`,
 `SCREEN_ID_NOT_ALLOWED`, invalid body, or missing pairing header.
@@ -710,15 +715,39 @@ route is the supported management-side logout/deauthorization operation.
 These are browser/app-user auth routes, not device-credential routes:
 
 - `GET /api/v1/auth/google/request`: starts provider OAuth with PKCE and a
-  short-lived HttpOnly state cookie; responds with a 307 redirect.
+  short-lived HttpOnly state cookie; responds with a 307 redirect. This route
+  selects the `WEB` platform and redirects to the server-configured
+  `OAUTH_WEB_REDIRECT_URI` after callback.
+- `GET /api/v1/auth/google/mobile/request?code_challenge=<S256 challenge>`:
+  starts the native-app flow. Generate and securely persist the PKCE verifier
+  before launching the system browser. Open this backend URL in that browser
+  so its OAuth state cookie is preserved; don’t fetch it in the app and then
+  open only the provider URL. The backend stores the challenge with
+  the OAuth state and redirects to Supabase. This route selects
+  `FLUTTER_MOBILE`; its destination is `OAUTH_FLUTTER_MOBILE_REDIRECT_URI`.
+  Clients cannot supply a redirect URI. `OAUTH_REDIRECT_URI` is the fixed
+  backend callback registered with the OAuth provider. The Flutter callback is
+  `com.adveno.advenouserapp://auth-callback`; register an Android `VIEW`
+  intent filter for scheme `com.adveno.advenouserapp` and host `auth-callback`.
 - `GET /api/v1/auth/google/callback`: consumes state and exchanges the code;
-  successful callback sets an HttpOnly refresh-token cookie and redirects to
-  the configured frontend. Provider errors use the shared application error
-  envelope.
+  browser login sets an HttpOnly refresh-token cookie and redirects to the
+  configured frontend. A native login temporarily stores its tokens in Redis
+  and redirects to the configured app link with a one-time handoff code only.
+  Native provider failures redirect with a mapped `error_code` such as
+  `OAUTH_ACCESS_DENIED` or `SIGNUP_DISABLED`.
+- `POST /api/v1/auth/google/mobile/exchange`: body contains `handoff_code` and
+  `code_verifier`; returns the access and refresh token JSON. The code expires
+  after the configured short TTL. The server validates PKCE and atomically
+  consumes the code, so a wrong verifier does not consume it and a successful
+  code cannot be redeemed twice. Store the verifier and returned tokens in
+  secure platform storage; never log them.
 - `POST /api/v1/auth/refresh`: JSON body `{"refresh_token":"..."}`; returns
   `access_token`, rotated `refresh_token`, `token_type`, and nullable
   `expires_in`. Request schema requires a nonempty secret string. The backend
   does not expose a TV-specific OAuth or user-token endpoint.
+- `POST /api/v1/auth/logout`: browser clients use the refresh-token cookie;
+  native clients may send `{"refresh_token":"..."}`. The session is revoked
+  and the cookie is cleared if present.
 
 ## Capabilities not found in the current backend
 

@@ -3,7 +3,11 @@
 from fastapi import APIRouter, Request, Response, status
 
 from application.exceptions.oauth import OAuthProviderError
-from application.use_cases.auth.commands import LogoutAllSessionsCommand, RefreshTokenCommand
+from application.use_cases.auth.commands import (
+    LogoutAllSessionsCommand,
+    LogoutSessionCommand,
+    RefreshTokenCommand,
+)
 from config.settings import Settings
 from drivers.routers.auth.dependencies import (
     LogoutAllUserSessions,
@@ -11,9 +15,20 @@ from drivers.routers.auth.dependencies import (
     RefreshToken,
 )
 from drivers.routers.dependencies import CurrentUser, SettingsDependency
-from drivers.schemas.auth import RefreshTokenRequest, RefreshTokenResponse
+from drivers.schemas.auth import (
+    CurrentUserResponse,
+    LogoutRequest,
+    RefreshTokenRequest,
+    RefreshTokenResponse,
+)
 
 router = APIRouter(tags=["authentication"])
+
+
+@router.get("/me", response_model=CurrentUserResponse)
+async def get_current_user_profile(current_user: CurrentUser) -> CurrentUserResponse:
+    """Return the active application user associated with the bearer token."""
+    return CurrentUserResponse.model_validate(current_user)
 
 
 @router.post("/refresh", response_model=RefreshTokenResponse)
@@ -61,8 +76,14 @@ async def logout_session(
     request: Request,
     use_case: LogoutUserSession,
     settings: SettingsDependency,
+    body: LogoutRequest | None = None,
 ) -> Response:
-    await use_case(request.cookies.get(settings.session_cookie_name))
+    refresh_token = (
+        body.refresh_token.get_secret_value()
+        if body is not None and body.refresh_token is not None
+        else request.cookies.get(settings.session_cookie_name)
+    )
+    await use_case(LogoutSessionCommand(refresh_token=refresh_token))
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     _clear_session_cookie(response, settings)
     return response

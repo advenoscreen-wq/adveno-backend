@@ -11,6 +11,11 @@
   in API responses. Pairing tokens are returned once by the pairing request
   endpoint so the TV can complete pairing.
 
+For application-user routes, missing, invalid, or expired bearer tokens return
+`401 AUTHENTICATION_REQUIRED`. A valid token for a user who is missing from
+`app_users` or inactive returns
+`403 USER_ACCESS_DENIED`.
+
 Application-user access tokens are Supabase JWTs. Refresh tokens are opaque
 secrets returned by Supabase and are never persisted directly by this backend;
 the backend stores a SHA-256 digest for each active login session.
@@ -148,23 +153,92 @@ array is empty.
 
 ## BFF OAuth authentication
 
+### `GET /api/v1/auth/me`
+
+Returns the active Adveno application user associated with the bearer access
+token. Use this endpoint after sign-in to check whether the authenticated user
+can access the management API; it does not fetch screen data.
+
+**Headers:** `Authorization: Bearer <access_token>`
+
+**Response `200`:**
+
+```json
+{
+  "id": "00000000-0000-0000-0000-000000000099",
+  "role": "USER",
+  "is_active": true
+}
+```
+
+Missing or invalid/expired tokens return `401 AUTHENTICATION_REQUIRED`. A valid
+token whose user is absent from `app_users` or inactive returns
+`403 USER_ACCESS_DENIED`.
+
 ### `GET /api/v1/auth/google/request`
 
 Creates a single-use OAuth state in the cache and redirects the browser to
 the configured Google OAuth authorization URL using PKCE. The state and code
 verifier are held server-side, and the browser receives a matching short-lived
-HttpOnly state cookie.
+HttpOnly state cookie. This route selects the `WEB` platform. The client cannot
+provide a redirect URI; the final browser destination is configured by
+`OAUTH_WEB_REDIRECT_URI`.
+
+### `GET /api/v1/auth/google/mobile/request?code_challenge=<challenge>`
+
+Starts Google OAuth for a native client. The app must generate a PKCE verifier
+before opening the system browser, store the verifier in secure platform storage,
+and send its S256 challenge here. The challenge must be 43 URL-safe characters.
+The backend stores the challenge with the short-lived OAuth state and redirects
+to Supabase with HTTP `307`. The callback destination is the backend callback;
+the app deep link is fixed by `OAUTH_FLUTTER_MOBILE_REDIRECT_URI` and is never accepted
+from the request. Open this endpoint URL directly in the system browser so its
+OAuth state cookie is present on the provider callback; don’t fetch it in the
+app and then open only the provider URL. This route selects the
+`FLUTTER_MOBILE` platform. The app redirect URI is configured by
+`OAUTH_FLUTTER_MOBILE_REDIRECT_URI`; no redirect URI is accepted from the client.
 
 ### `GET /api/v1/auth/google/callback`
 
 Validates and consumes the single-use OAuth state, exchanges the authorization
-code with its PKCE verifier, creates or updates the application user, stores a
-session row containing only the SHA-256 hash of the refresh token, sets the raw
-Supabase refresh token in the configured HttpOnly cookie, and redirects to
-`FRONTEND_AFTER_LOGIN_URL`. The cookie uses the configured name and session TTL,
-`HttpOnly`, configured `Secure`, `SameSite=Lax`, and path `/`. Provider
-authorization errors return the standard JSON error envelope; disabled signups
-return `403 SIGNUP_DISABLED`.
+code with its server-side PKCE verifier, creates or updates the application
+user, and stores a session row containing only the SHA-256 hash of the refresh
+token. A browser login sets the raw refresh token in the configured HttpOnly
+cookie and redirects to `OAUTH_WEB_REDIRECT_URI`. A mobile login stores the
+OAuth tokens temporarily in Redis for `MOBILE_HANDOFF_TTL_SECONDS` (default 60)
+and redirects to the configured app deep link with a one-time handoff code; no
+OAuth token is placed in the URL. Provider authorization errors use the
+standard JSON error envelope in browser flows and a mapped `error_code` deep
+link in mobile flows; disabled signups map to `SIGNUP_DISABLED`.
+Configure `OAUTH_FLUTTER_MOBILE_REDIRECT_URI` to the app's registered deep link
+(`com.adveno.advenouserapp://auth-callback`) and `MOBILE_HANDOFF_TTL_SECONDS`
+to a short lifetime (default 60 seconds).
+`OAUTH_REDIRECT_URI` remains the fixed backend callback registered with the OAuth
+provider; `OAUTH_WEB_REDIRECT_URI` and `OAUTH_FLUTTER_MOBILE_REDIRECT_URI` are the
+server-selected post-login destinations.
+
+### `POST /api/v1/auth/google/mobile/exchange`
+
+Exchanges a mobile handoff code and its PKCE verifier for the OAuth token pair.
+The code is single-use, expires after the configured handoff TTL, and is stored
+in Redis under its hash. The backend checks the verifier challenge and deletes
+the handoff atomically; an incorrect verifier does not consume the code, and
+concurrent valid exchanges can redeem it only once.
+
+**Request:**
+
+```json
+{
+  "handoff_code": "one-time-code-from-app-link",
+  "code_verifier": "securely-stored-pkce-verifier"
+}
+```
+
+The response is the same JSON token structure as `/auth/refresh`. The Flutter
+app must keep the verifier in secure storage across the external-browser round
+trip, store returned tokens in secure storage, and never log either value.
+Unknown, expired, replayed, or mismatched handoffs return `400
+INVALID_OAUTH_HANDOFF`.
 
 ### `POST /api/v1/auth/refresh`
 
@@ -198,8 +272,12 @@ same error. The response body contract remains unchanged.
 
 ### `POST /api/v1/auth/logout`
 
-Revokes the session identified by the configured refresh-token cookie and
-clears that cookie. Missing or unknown cookies are treated idempotently.
+Revokes the session identified by the configured refresh-token cookie, or by
+the optional JSON body for native clients, and clears the cookie. Missing or
+unknown tokens are treated idempotently.
+
+Native request body: `{"refresh_token":"..."}`. Browser clients can continue
+to omit the body and use the HttpOnly cookie.
 
 **Response `204`:** empty body. The session row remains stored with
 `revoked_at` set; raw tokens are never stored.
@@ -373,8 +451,9 @@ header and the scanned raw pairing token in the `X-Pairing-Token` header. The
 server hashes the token to find the session. The response includes the session
 status, expiry, selected pairing type, screen reference, and whether a screen
 record currently exists. Expired sessions return `200` with `status: "EXPIRED"`; an unknown session returns
-`404 PAIRING_SESSION_NOT_FOUND`. Missing or invalid authentication, or an
-inactive/missing application user, returns `401 AUTHENTICATION_REQUIRED`.
+`404 PAIRING_SESSION_NOT_FOUND`. Missing, invalid, or expired authentication
+returns `401 AUTHENTICATION_REQUIRED`; an inactive or missing application user
+returns `403 USER_ACCESS_DENIED`.
 
 **Response `200`:**
 

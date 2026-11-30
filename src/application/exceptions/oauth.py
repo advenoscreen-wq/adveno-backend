@@ -17,6 +17,17 @@ class InvalidOAuthStateError(AppError):
         super().__init__(message, code="INVALID_OAUTH_STATE", status_code=400)
 
 
+class InvalidOAuthHandoffError(AppError):
+    """Raised when a mobile OAuth handoff is missing, expired, or invalid."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "OAuth handoff is invalid or expired.",
+            code="INVALID_OAUTH_HANDOFF",
+            status_code=400,
+        )
+
+
 class OAuthCallbackError(AppError):
     """Raised when the OAuth provider returns an authorization error."""
 

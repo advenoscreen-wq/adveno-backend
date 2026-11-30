@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Awaitable
-from typing import TypeVar, cast
+from typing import Any, TypeVar, cast
 
 from redis.asyncio import Redis
 
@@ -42,6 +42,31 @@ class RedisCacheService:
     async def pop(self, key: str) -> str | None:
         return cast(str | None, await self._execute("pop", self._redis.getdel(self._key(key))))
 
+    async def pop_json_field_if_matches(
+        self,
+        key: str,
+        field: str,
+        expected_value: str,
+    ) -> str | None:
+        script = """
+        local value = redis.call('GET', KEYS[1])
+        if not value then return false end
+        local ok, record = pcall(cjson.decode, value)
+        if not ok or type(record) ~= 'table' or record[ARGV[1]] ~= ARGV[2] then
+            return false
+        end
+        redis.call('DEL', KEYS[1])
+        return value
+        """
+        result = await self._execute(
+            "pop_json_field_if_matches",
+            cast(
+                Awaitable[Any],
+                self._redis.eval(script, 1, self._key(key), field, expected_value),
+            ),
+        )
+        return cast(str | None, result)
+
     async def increment_with_ttl(self, key: str, *, ttl_seconds: int) -> int:
         script = (
             "local count = redis.call('INCR', KEYS[1]); "
@@ -50,7 +75,7 @@ class RedisCacheService:
         )
         result = await self._execute(
             "increment_with_ttl",
-            self._redis.eval(script, 1, self._key(key), ttl_seconds),
+            cast(Awaitable[Any], self._redis.eval(script, 1, self._key(key), ttl_seconds)),
         )
         return int(result)
 
