@@ -1,9 +1,10 @@
 # Adveno Backend
 
-Initial development foundation for the Adveno backend MVP. This repository
-currently contains infrastructure and application bootstrap only; business
-features, API resources, use cases, and database entities are intentionally
-not implemented.
+FastAPI backend for Adveno digital signage: screen pairing and management,
+media and playlist APIs, synchronization, and playback history. See the
+[project overview](docs/project-overview.md) for the architecture and concise
+database schema, and the [Android TV API reference](docs/android-tv-api.md) for
+the device workflow.
 
 ## Prerequisites
 
@@ -33,9 +34,10 @@ docker compose logs -f
 docker compose down
 ```
 
-Compose starts PostgreSQL, waits for its health check, applies Alembic
-migrations, and starts the API. PostgreSQL data is stored in the named
-`postgres_data` volume.
+Compose starts Redis and the API. The API applies Alembic migrations at
+startup and connects to the PostgreSQL URL configured in `.env` (normally the
+Supabase PostgreSQL database); Compose does not start a local PostgreSQL
+service. Redis data is stored in the named `redis_data` volume.
 
 ## Development commands
 

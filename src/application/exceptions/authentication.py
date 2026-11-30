@@ -25,6 +25,17 @@ class InvalidAccessTokenError(AppError):
         )
 
 
+class InvalidRefreshTokenError(AppError):
+    """Raised for an unknown, rotated, expired, or revoked refresh token."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Refresh token is invalid or expired.",
+            code="INVALID_REFRESH_TOKEN",
+            status_code=401,
+        )
+
+
 class InvalidScreenCredentialError(AppError):
     """Raised when a TV device credential is missing, invalid, or revoked."""
 

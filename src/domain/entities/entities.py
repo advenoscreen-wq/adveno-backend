@@ -12,6 +12,7 @@ from domain.entities import (
     ScreenPlaylistAssignment,
     ScreenSyncState,
     User,
+    UserSession,
 )
 
 __all__ = [
@@ -26,4 +27,5 @@ __all__ = [
     "ScreenPlaylistAssignment",
     "ScreenSyncState",
     "User",
+    "UserSession",
 ]

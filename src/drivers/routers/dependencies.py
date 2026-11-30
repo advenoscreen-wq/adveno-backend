@@ -9,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from adapters.repositories.user_repository import SqlAlchemyUserRepository
+from adapters.repositories.user_session_repository import SqlAlchemyUserSessionRepository
 from adapters.services.oauth_service.supabase_oauth import SupabaseOAuthAdapter
 from adapters.services.pin_hasher import ScryptPinHasher
 from adapters.services.redis_cache_service import RedisCacheService
@@ -19,6 +20,7 @@ from config.settings import Settings, get_settings
 from domain import User
 from drivers.core.access_token import decode_access_token_user_id
 from drivers.database.database import check_database, session_dependency
+from ports.repositories.user_session_repository import UserSessionRepository
 from ports.services.pin_hasher import PinHasher
 
 
@@ -71,6 +73,13 @@ def get_user_repository(
 ) -> SqlAlchemyUserRepository:
     """Build the request-scoped user repository."""
     return SqlAlchemyUserRepository(session)
+
+
+def get_user_session_repository(
+    session: Annotated[AsyncSession, Depends(session_dependency)],
+) -> UserSessionRepository:
+    """Build the request-scoped refresh-session repository."""
+    return SqlAlchemyUserSessionRepository(session)
 
 
 async def get_access_token_user_id(

@@ -14,6 +14,7 @@ from domain.entities import (
     ScreenPlaylistAssignment,
     ScreenSyncState,
     User,
+    UserSession,
 )
 from domain.exceptions import (
     DomainError,
@@ -55,5 +56,6 @@ __all__ = [
     "ScreenSyncState",
     "SyncStatus",
     "User",
+    "UserSession",
     "UserRole",
 ]

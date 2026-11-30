@@ -13,6 +13,7 @@ from ports.repositories import (
     ScreenPlaylistAssignmentRepository,
     ScreenRepository,
     ScreenSyncStateRepository,
+    UserSessionRepository,
 )
 
 __all__ = [
@@ -28,4 +29,5 @@ __all__ = [
     "ScreenPlaylistAssignmentRepository",
     "ScreenRepository",
     "ScreenSyncStateRepository",
+    "UserSessionRepository",
 ]

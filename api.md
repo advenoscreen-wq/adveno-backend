@@ -5,13 +5,15 @@
 - Base path: `/api/v1`
 - Content type: `application/json`
 - Timestamps: UTC ISO 8601
-- Authentication: protected endpoints will use backend-validated credentials
+- Authentication: protected endpoints use backend-validated credentials
 - Errors: `{ "error": { "code": "...", "message": "...", "status_code": 400 } }`
 - Secrets, credentials, and internal exception details are never returned
   in API responses. Pairing tokens are returned once by the pairing request
   endpoint so the TV can complete pairing.
 
-Business endpoints will be documented here when approved and implemented.
+Application-user access tokens are Supabase JWTs. Refresh tokens are opaque
+secrets returned by Supabase and are never persisted directly by this backend;
+the backend stores a SHA-256 digest for each active login session.
 
 ## Media uploads
 
@@ -153,22 +155,25 @@ the configured Google OAuth authorization URL using PKCE. The state and code
 verifier are held server-side, and the browser receives a matching short-lived
 HttpOnly state cookie.
 
-### Starting OAuth login
-
-Starts the configured Supabase OAuth flow. The backend generates and stores a
-single-use CSRF state, then redirects the browser to the provider.
-
 ### `GET /api/v1/auth/google/callback`
 
 Validates and consumes the single-use OAuth state, exchanges the authorization
-code with its PKCE verifier, sets the Supabase refresh token in the configured
-HttpOnly cookie, and redirects to `FRONTEND_AFTER_LOGIN_URL`. Provider authorization errors return
-the standard JSON error envelope; disabled signups return `403 SIGNUP_DISABLED`.
+code with its PKCE verifier, creates or updates the application user, stores a
+session row containing only the SHA-256 hash of the refresh token, sets the raw
+Supabase refresh token in the configured HttpOnly cookie, and redirects to
+`FRONTEND_AFTER_LOGIN_URL`. The cookie uses the configured name and session TTL,
+`HttpOnly`, configured `Secure`, `SameSite=Lax`, and path `/`. Provider
+authorization errors return the standard JSON error envelope; disabled signups
+return `403 SIGNUP_DISABLED`.
 
 ### `POST /api/v1/auth/refresh`
 
 Accepts a Supabase refresh token in the JSON request body and returns the new
-access token and rotated refresh token.
+access token and rotated refresh token. The token must match a non-expired,
+non-revoked session in the database. The backend rotates the stored hash and
+sets the new refresh token in the same HttpOnly session cookie. The previous
+refresh token is invalid immediately after a successful rotation. Concurrent
+requests using the same refresh token are serialized; only one can rotate it.
 
 **Request:**
 
@@ -186,6 +191,26 @@ access token and rotated refresh token.
   "expires_in": 3600
 }
 ```
+
+An unknown, expired, revoked, or previously rotated token returns `401` with
+`INVALID_REFRESH_TOKEN`. A provider rejection of the refresh token maps to the
+same error. The response body contract remains unchanged.
+
+### `POST /api/v1/auth/logout`
+
+Revokes the session identified by the configured refresh-token cookie and
+clears that cookie. Missing or unknown cookies are treated idempotently.
+
+**Response `204`:** empty body. The session row remains stored with
+`revoked_at` set; raw tokens are never stored.
+
+### `POST /api/v1/auth/logout-all`
+
+Requires `Authorization: Bearer <access_token>` for an active application user.
+Revokes all unexpired, unrevoked refresh sessions owned by that user and clears
+the current refresh-token cookie. Other users' sessions are unaffected.
+
+**Response `204`:** empty body. Revoked session records are retained for audit.
 
 ## Screen pairing
 

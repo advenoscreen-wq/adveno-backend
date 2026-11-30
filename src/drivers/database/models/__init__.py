@@ -13,6 +13,7 @@ from drivers.database.models.screen_playback_event import ScreenPlaybackEventMod
 from drivers.database.models.screen_playlist_assignment import ScreenPlaylistAssignmentModel
 from drivers.database.models.screen_sync_state import ScreenSyncStateModel
 from drivers.database.models.user import UserModel
+from drivers.database.models.user_session import UserSessionModel
 
 __all__ = [
     "AuditLogModel",
@@ -28,4 +29,5 @@ __all__ = [
     "ScreenPlaylistAssignmentModel",
     "ScreenSyncStateModel",
     "UserModel",
+    "UserSessionModel",
 ]

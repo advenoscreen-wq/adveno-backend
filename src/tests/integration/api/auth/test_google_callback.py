@@ -4,8 +4,12 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.services.redis_cache_service import RedisCacheService
+from application.use_cases.auth.refresh_token_hash import hash_refresh_token
+from drivers.database.models.user_session import UserSessionModel
 
 pytestmark = pytest.mark.integration
 
@@ -14,6 +18,7 @@ async def test_google_callback_sets_refresh_cookie_and_redirects(
     client: httpx.AsyncClient,
     oauth_provider: Mock,
     redis_service: RedisCacheService,
+    integration_session: AsyncSession,
 ) -> None:
     await client.get("/api/v1/auth/google/request")
     state = client.cookies.get("adveno_oauth_state")
@@ -29,6 +34,10 @@ async def test_google_callback_sets_refresh_cookie_and_redirects(
     assert "httponly" in response.headers["set-cookie"].lower()
     oauth_provider.exchange_code.assert_awaited_once()
     assert state and await redis_service.get(f"oauth:state:{state}") is None
+    stored_sessions = list((await integration_session.scalars(select(UserSessionModel))).all())
+    assert len(stored_sessions) == 1
+    assert stored_sessions[0].refresh_token_hash == hash_refresh_token("refresh-token")
+    assert stored_sessions[0].refresh_token_hash != "refresh-token"
 
 
 async def test_google_callback_serves_fragment_bridge_when_query_is_empty(

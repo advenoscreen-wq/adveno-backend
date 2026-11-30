@@ -7,6 +7,10 @@ import pytest
 from application.dtos.oauth import OAuthTokenResult, OAuthUserInfo
 from application.use_cases.auth.google_callback_use_case import GoogleCallbackUseCase
 from application.use_cases.auth.google_signin_use_case import GoogleSigninUseCase
+from application.use_cases.auth.logout_all_user_sessions_use_case import (
+    LogoutAllUserSessionsUseCase,
+)
+from application.use_cases.auth.logout_user_session_use_case import LogoutUserSessionUseCase
 from application.use_cases.auth.refresh_token_use_case import RefreshTokenUseCase
 from application.use_cases.pairing.approve_screen_pairing_session_use_case import (
     ApproveScreenPairingSessionUseCase,
@@ -47,6 +51,7 @@ from ports.repositories.screen_pairing_session_repository import (
 from ports.repositories.screen_repository import ScreenRepository
 from ports.repositories.screen_sync_state_repository import ScreenSyncStateRepository
 from ports.repositories.user_repository import UserRepository
+from ports.repositories.user_session_repository import UserSessionRepository
 from ports.services.cache_service import CacheService
 from ports.services.oauth_provider import OAuthProvider
 from ports.services.pin_hasher import PinHasher
@@ -65,6 +70,20 @@ def user_repo() -> Mock:
     repository.get_by_id.return_value = None
     repository.save.side_effect = lambda user: user
     repository.update.side_effect = lambda user: user
+    return repository
+
+
+@pytest.fixture
+def user_session_repo() -> Mock:
+    repository = _async_port_mock(
+        UserSessionRepository,
+        "get_by_refresh_token_hash",
+        "save",
+        "update",
+        "revoke_all_active_for_user",
+    )
+    repository.save.side_effect = lambda session: session
+    repository.update.side_effect = lambda session: session
     return repository
 
 
@@ -192,11 +211,14 @@ def google_callback_use_case(
     oauth_provider: Mock,
     cache_service: Mock,
     user_repo: Mock,
+    user_session_repo: Mock,
 ) -> GoogleCallbackUseCase:
     return GoogleCallbackUseCase(
         provider=oauth_provider,
         cache_service=cache_service,
         user_repository=user_repo,
+        user_session_repository=user_session_repo,
+        session_ttl_seconds=3600,
     )
 
 
@@ -213,8 +235,27 @@ def google_signin_use_case(
 
 
 @pytest.fixture
-def refresh_token_use_case(oauth_provider: Mock) -> RefreshTokenUseCase:
-    return RefreshTokenUseCase(provider=oauth_provider)
+def refresh_token_use_case(
+    oauth_provider: Mock,
+    user_session_repo: Mock,
+) -> RefreshTokenUseCase:
+    return RefreshTokenUseCase(
+        provider=oauth_provider,
+        user_session_repository=user_session_repo,
+        session_ttl_seconds=3600,
+    )
+
+
+@pytest.fixture
+def logout_user_session_use_case(user_session_repo: Mock) -> LogoutUserSessionUseCase:
+    return LogoutUserSessionUseCase(user_session_repository=user_session_repo)
+
+
+@pytest.fixture
+def logout_all_user_sessions_use_case(
+    user_session_repo: Mock,
+) -> LogoutAllUserSessionsUseCase:
+    return LogoutAllUserSessionsUseCase(user_session_repository=user_session_repo)
 
 
 @pytest.fixture

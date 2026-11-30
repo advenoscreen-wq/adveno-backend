@@ -10,6 +10,7 @@ from application.dtos.oauth import OAuthUserInfo
 from application.exceptions.oauth import InvalidOAuthStateError, OAuthProviderError
 from application.use_cases.auth.commands import GoogleCallbackCommand
 from application.use_cases.auth.google_callback_use_case import GoogleCallbackUseCase
+from application.use_cases.auth.refresh_token_hash import hash_refresh_token
 from domain import User
 
 
@@ -19,6 +20,7 @@ async def test_google_callback_consumes_state_and_exchanges_code(
     cache_service: Mock,
     oauth_provider: Mock,
     user_repo: Mock,
+    user_session_repo: Mock,
 ) -> None:
     state = "valid-state"
     redirect_uri = "https://api.example/auth/google/callback"
@@ -43,6 +45,12 @@ async def test_google_callback_consumes_state_and_exchanges_code(
     saved_user = user_repo.save.await_args.args[0]
     assert saved_user.id == UUID("00000000-0000-0000-0000-000000000001")
     cache_service.pop.assert_awaited_once_with(f"oauth:state:{state}")
+    user_session_repo.save.assert_awaited_once()
+    saved_session = user_session_repo.save.await_args.args[0]
+    assert saved_session.user_id == saved_user.id
+    assert saved_session.refresh_token_hash == hash_refresh_token("refresh")
+    assert saved_session.refresh_token_hash != "refresh"
+    assert (saved_session.expires_at - saved_session.created_at).total_seconds() == 3600
 
 
 @pytest.mark.asyncio

@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import replace
 from typing import Any
 from urllib.parse import urlencode
 
 import httpx
 
 from application.dtos.oauth import OAuthTokenResult, OAuthUserInfo
-from application.exceptions.authentication import InvalidAccessTokenError
+from application.exceptions.authentication import (
+    InvalidAccessTokenError,
+    InvalidRefreshTokenError,
+)
 from application.exceptions.oauth import OAuthProviderError
 
 logger = logging.getLogger(__name__)
@@ -59,14 +61,9 @@ class SupabaseOAuthAdapter:
         )
 
     async def refresh_access_token(self, refresh_token: str) -> OAuthTokenResult:
-        result = await self._token_request(
+        return await self._token_request(
             grant_type="refresh_token",
             payload={"refresh_token": refresh_token},
-        )
-        return (
-            result
-            if result.refresh_token is not None
-            else replace(result, refresh_token=refresh_token)
         )
 
     async def get_user_info(self, access_token: str) -> OAuthUserInfo:
@@ -124,6 +121,11 @@ class SupabaseOAuthAdapter:
             )
             if path == "/auth/v1/user" and error.response.status_code in (401, 403):
                 raise InvalidAccessTokenError() from error
+            if path == "/auth/v1/token?grant_type=refresh_token" and error.response.status_code in (
+                400,
+                401,
+            ):
+                raise InvalidRefreshTokenError() from error
             raise OAuthProviderError("Supabase OAuth request failed") from error
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
             logger.warning(

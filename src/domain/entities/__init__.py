@@ -13,6 +13,7 @@ from domain.entities.screen_playback_event import ScreenPlaybackEvent
 from domain.entities.screen_playlist_assignment import ScreenPlaylistAssignment
 from domain.entities.screen_sync_state import ScreenSyncState
 from domain.entities.user import User
+from domain.entities.user_session import UserSession
 
 __all__ = [
     "AdminProfile",
@@ -28,4 +29,5 @@ __all__ = [
     "ScreenPlaylistAssignment",
     "ScreenSyncState",
     "User",
+    "UserSession",
 ]
