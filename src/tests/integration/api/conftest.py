@@ -106,7 +106,7 @@ async def api_app(
         media_storage_bucket="media",
         oauth_redirect_uri="http://localhost:8000/api/v1/auth/google/callback",
         oauth_web_redirect_uri="http://localhost:3000/login",
-        oauth_flutter_mobile_redirect_uri="com.adveno.advenouserapp://auth-callback",
+        oauth_flutter_mobile_redirect_uri="adveno://auth-callback",
         session_cookie_secure=False,
     )
     await integration_session.execute(

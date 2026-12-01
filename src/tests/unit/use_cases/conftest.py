@@ -150,6 +150,8 @@ def screen_repo() -> Mock:
         "get_by_screen_code",
         "list_all",
         "list_by_user_id",
+        "list_with_dashboard_state_by_user_id",
+        "count_by_user_id",
         "save",
         "update",
     )

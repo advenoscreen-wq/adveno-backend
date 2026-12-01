@@ -1,0 +1,37 @@
+"""Integration tests for recently seen screens."""
+
+from datetime import UTC, datetime
+
+import httpx
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from adapters.repositories.domain_repositories import SqlAlchemyScreenRepository
+from domain import Screen
+
+pytestmark = pytest.mark.integration
+ADMIN_ID = "00000000-0000-0000-0000-000000000099"
+
+
+async def test_recent_screens_returns_owned_screens_with_heartbeat(
+    client: httpx.AsyncClient, integration_session: AsyncSession
+) -> None:
+    screen = Screen(user_id=ADMIN_ID, name="Reception TV")
+    screen.record_heartbeat(at=datetime(2026, 11, 30, 12, tzinfo=UTC))
+    await SqlAlchemyScreenRepository(integration_session).save(screen)
+    await integration_session.commit()
+
+    response = await client.get(
+        "/api/v1/dashboard/recent-screens?limit=5",
+        headers={"Authorization": "Bearer valid-access-token"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["items"] == [
+        {
+            "screen_id": str(screen.id),
+            "name": "Reception TV",
+            "status": "ACTIVE",
+            "last_seen_at": "2026-11-30T12:00:00Z",
+        }
+    ]

@@ -13,7 +13,7 @@ from pydantic import (
     field_validator,
 )
 
-from domain.value_object import MediaStatus, MediaType, ScreenStatus
+from domain.value_object import MediaStatus, MediaType, ScreenStatus, SyncStatus
 from drivers.schemas.playlists import PlaylistResponse
 
 
@@ -43,11 +43,27 @@ class ScreenResponse(UpdateScreenResponse):
     assigned_playlist: PlaylistResponse | None
 
 
+class ScreenListSyncStateResponse(BaseModel):
+    desired_revision: int
+    applied_revision: int
+    sync_status: SyncStatus
+    last_successful_sync_at: datetime | None
+    last_error: str | None
+
+
+class ScreenListPlaylistResponse(BaseModel):
+    id: UUID
+    name: str
+    version: int
+
+
 class ScreenListItemResponse(UpdateScreenResponse):
     device_model: str | None
     app_version: str | None
     last_seen_at: datetime | None
     last_successful_sync_at: datetime | None
+    assigned_playlist: ScreenListPlaylistResponse | None
+    sync_state: ScreenListSyncStateResponse | None
 
 
 class AssignPlaylistRequest(BaseModel):

@@ -701,7 +701,7 @@ credential.
 | --- | --- | --- |
 | `GET /api/v1/screens/{screen_id}` | Read owned screen management details | Returns `id`, `screen_code`, `name`, `status`, `updated_at`, and `assigned_playlist` (playlist metadata/items with media IDs only), or `404 SCREEN_NOT_FOUND`. |
 | `PATCH /api/v1/screens/{screen_id}` | Rename screen | Body `{"name":"..."}`; name is trimmed, length 1–255; returns screen identity/status/update timestamp. |
-| `GET /api/v1/screens` | List owned screens | Query `filter_by_name` (optional, max 255), `page` (default 1, >=1), `limit` (default 20, 1–100). Paginated screen items include device model/version, last seen, and last successful sync timestamps. |
+| `GET /api/v1/screens` | List owned screens | Query `filter_by_name` searches name or screen code (optional, max 255), `filter_by_status` accepts `active`, `inactive`, or `sync_error`, `page` (default 1, >=1), `limit` (default 20, 1–100). Paginated items include screen identity/status, device model/version, heartbeat, assigned playlist summary or `null`, and sync revisions/status/error or `null`. |
 | `PUT /api/v1/screens/{screen_id}/playlist` | Assign/replace playlist | Body `{"playlist_id":"<uuid>"}`; returns assignment ID, screen/playlist IDs, and `assigned_at`. Same assignment is idempotent. |
 | `DELETE /api/v1/screens/{screen_id}/playlist` | Remove assignment | Empty body; `204`; idempotent when already unassigned. |
 | `POST /api/v1/screens/{screen_id}/disconnect` | Revoke active device credential | Empty body; `204`; idempotent when already disconnected. Screen data is kept. |
@@ -727,8 +727,8 @@ These are browser/app-user auth routes, not device-credential routes:
   `FLUTTER_MOBILE`; its destination is `OAUTH_FLUTTER_MOBILE_REDIRECT_URI`.
   Clients cannot supply a redirect URI. `OAUTH_REDIRECT_URI` is the fixed
   backend callback registered with the OAuth provider. The Flutter callback is
-  `com.adveno.advenouserapp://auth-callback`; register an Android `VIEW`
-  intent filter for scheme `com.adveno.advenouserapp` and host `auth-callback`.
+  `adveno://auth-callback`; register an Android `VIEW` intent filter for
+  scheme `adveno` and host `auth-callback`.
 - `GET /api/v1/auth/google/callback`: consumes state and exchanges the code;
   browser login sets an HttpOnly refresh-token cookie and redirects to the
   configured frontend. A native login temporarily stores its tokens in Redis

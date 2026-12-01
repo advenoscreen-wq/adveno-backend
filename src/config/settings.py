@@ -53,7 +53,7 @@ class Settings(BaseSettings):
         min_length=1,
     )
     oauth_flutter_mobile_redirect_uri: str = Field(
-        default="com.adveno.advenouserapp://auth-callback",
+        default="adveno://auth-callback",
         min_length=1,
     )
     mobile_handoff_ttl_seconds: int = Field(default=60, ge=1, le=300)

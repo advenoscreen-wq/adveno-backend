@@ -4,7 +4,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from domain import MediaAsset, Playlist, PlaylistItem, Screen, ScreenAdminSession, ScreenCredential
+from domain import (
+    MediaAsset,
+    Playlist,
+    PlaylistItem,
+    Screen,
+    ScreenAdminSession,
+    ScreenCredential,
+    ScreenSyncState,
+)
 
 
 @dataclass(frozen=True)
@@ -32,8 +40,15 @@ class GetScreenResult:
 
 
 @dataclass(frozen=True)
+class ScreenListItem:
+    screen: Screen
+    assigned_playlist: Playlist | None
+    sync_state: ScreenSyncState | None
+
+
+@dataclass(frozen=True)
 class ListScreensResult:
-    items: list[Screen]
+    items: list[ScreenListItem]
     total_pages: int
     total_items: int
     has_next: bool

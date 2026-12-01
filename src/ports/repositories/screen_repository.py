@@ -3,9 +3,7 @@ from __future__ import annotations
 from typing import Protocol
 from uuid import UUID
 
-from domain import (
-    Screen,
-)
+from domain import Playlist, Screen, ScreenSyncState
 
 
 class ScreenRepository(Protocol):
@@ -30,8 +28,22 @@ class ScreenRepository(Protocol):
         limit: int = 100,
     ) -> list[Screen]: ...
 
+    async def list_with_dashboard_state_by_user_id(
+        self,
+        user_id: UUID,
+        *,
+        filter_by_name: str | None = None,
+        filter_by_status: str | None = None,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> list[tuple[Screen, Playlist | None, ScreenSyncState | None]]: ...
+
     async def count_by_user_id(
-        self, user_id: UUID, *, filter_by_name: str | None = None
+        self,
+        user_id: UUID,
+        *,
+        filter_by_name: str | None = None,
+        filter_by_status: str | None = None,
     ) -> int: ...
 
     async def save(self, screen: Screen) -> Screen: ...

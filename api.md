@@ -20,6 +20,10 @@ Application-user access tokens are Supabase JWTs. Refresh tokens are opaque
 secrets returned by Supabase and are never persisted directly by this backend;
 the backend stores a SHA-256 digest for each active login session.
 
+The dashboard API design is documented in
+[`docs/dashboard-api-plan.md`](docs/dashboard-api-plan.md); implemented routes
+and response contracts are listed below.
+
 ## Media uploads
 
 ### `POST /api/v1/media/upload-url`
@@ -211,7 +215,7 @@ OAuth token is placed in the URL. Provider authorization errors use the
 standard JSON error envelope in browser flows and a mapped `error_code` deep
 link in mobile flows; disabled signups map to `SIGNUP_DISABLED`.
 Configure `OAUTH_FLUTTER_MOBILE_REDIRECT_URI` to the app's registered deep link
-(`com.adveno.advenouserapp://auth-callback`) and `MOBILE_HANDOFF_TTL_SECONDS`
+(`adveno://auth-callback`) and `MOBILE_HANDOFF_TTL_SECONDS`
 to a short lifetime (default 60 seconds).
 `OAUTH_REDIRECT_URI` remains the fixed backend callback registered with the OAuth
 provider; `OAUTH_WEB_REDIRECT_URI` and `OAUTH_FLUTTER_MOBILE_REDIRECT_URI` are the
@@ -345,7 +349,38 @@ Returns `204 NO CONTENT`; an unknown or unowned playlist returns
 
 Lists the authenticated user's screens with pagination. Accepts `page`
 (default `1`), `limit` (default `20`, maximum `100`), and optional
-`filter_by_name` for case-insensitive partial matching.
+`filter_by_name` for case-insensitive partial matching against screen name or
+screen code. Each item includes screen identity, device model/app version,
+heartbeat and successful-sync timestamps, the assigned playlist summary
+(`id`, `name`, `version`) or `null`, and sync state (`desired_revision`,
+`applied_revision`, `sync_status`, `last_successful_sync_at`, `last_error`) or
+`null` if no sync state exists. This supports the screen cards without extra
+requests per row. Optional `filter_by_status` accepts `active`, `inactive`, or
+`sync_error`; the last value matches screens whose synchronization state is
+`FAILED`. Status filtering is case-insensitive and applies before pagination.
+
+**Response `200` item example:**
+
+```json
+{
+  "id": "00000000-0000-0000-0000-000000000001",
+  "screen_code": "SCR-ABCD-EFGH-JKLM-NPQR",
+  "name": "Reception Main TV",
+  "status": "ACTIVE",
+  "device_model": "Android TV",
+  "app_version": "2.4.1",
+  "last_seen_at": "2026-12-01T12:20:00Z",
+  "last_successful_sync_at": "2026-12-01T12:18:00Z",
+  "assigned_playlist": {"id": "00000000-0000-0000-0000-000000000002", "name": "Summer Promo Loop", "version": 2},
+  "sync_state": {
+    "desired_revision": 84,
+    "applied_revision": 84,
+    "sync_status": "SYNCED",
+    "last_successful_sync_at": "2026-12-01T12:18:00Z",
+    "last_error": null
+  }
+}
+```
 
 ### `PATCH /api/v1/screens/{screen_id}`
 
@@ -621,4 +656,70 @@ Checks critical dependency readiness. No authentication is required.
 
 ```json
 {"detail": "Database is unavailable"}
+```
+
+## Dashboard
+
+All dashboard endpoints require `Authorization: Bearer <Supabase access token>`.
+They use the authenticated user's ID and do not accept a client-supplied owner ID.
+The four independent sections can be loaded in parallel. No database field or
+migration was added.
+
+### `GET /api/v1/dashboard/summary`
+
+Returns user-owned KPI counts. `active_screens` is the administrative screen
+status, not a live-online calculation.
+
+```json
+{"total_screens": 12, "active_screens": 9, "media_assets": 34, "playlists": 6}
+```
+
+### `GET /api/v1/dashboard/playback-activity?from=2026-11-24&to=2026-12-01`
+
+Both dates are optional but must be provided together. `from` is inclusive and
+`to` is exclusive, interpreted as UTC dates. The default is the last seven
+complete UTC days; ranges over 90 days are rejected. The response includes
+empty dates with zero counts. A missing completion timestamp means incomplete
+reporting, not necessarily currently playing.
+
+```json
+{
+  "from": "2026-11-24",
+  "to": "2026-12-01",
+  "items": [
+    {"bucket_start": "2026-11-30T00:00:00Z", "play_count": 42, "completed_count": 39, "incomplete_count": 3}
+  ]
+}
+```
+
+### `GET /api/v1/dashboard/recent-screens?limit=5`
+
+`limit` defaults to 5 and must be 1–20. Screens without a heartbeat are omitted.
+
+```json
+{"items": [{"screen_id": "00000000-0000-0000-0000-000000000001", "name": "Reception TV", "status": "ACTIVE", "last_seen_at": "2026-12-01T12:20:00Z"}]}
+```
+
+### `GET /api/v1/dashboard/recent-playback?limit=5`
+
+`limit` defaults to 5 and must be 1–20. Events are ordered newest first and
+include immutable IDs and the nullable completion timestamp. `completion_status`
+is `COMPLETED` when `played_complete_at` is set and `INCOMPLETE` otherwise.
+Events are associated with a user by joining their current screen owner; events
+for deleted screens remain stored but are not returned in a user's dashboard.
+
+```json
+{
+  "items": [{
+    "event_id": "00000000-0000-0000-0000-000000000010",
+    "screen_id": "00000000-0000-0000-0000-000000000001",
+    "playlist_id": "00000000-0000-0000-0000-000000000002",
+    "playlist_item_id": "00000000-0000-0000-0000-000000000004",
+    "media_asset_id": "00000000-0000-0000-0000-000000000003",
+    "playlist_version": 3,
+    "played_at": "2026-12-01T12:20:00Z",
+    "played_complete_at": "2026-12-01T12:20:15Z",
+    "completion_status": "COMPLETED"
+  }]
+}
 ```

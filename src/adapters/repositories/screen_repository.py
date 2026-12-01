@@ -4,21 +4,24 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.repositories.common import flush_session, log_repository_operations
 from adapters.repositories.mappers import (
     apply_screen,
+    to_playlist,
     to_screen,
+    to_sync_state,
 )
-from domain.entities.entities import (
-    Screen,
-)
+from domain.entities.entities import Playlist, Screen, ScreenSyncState
 from domain.exceptions import PersistenceError
 from drivers.database.models.entities import (
+    PlaylistModel,
     ScreenModel,
+    ScreenPlaylistAssignmentModel,
+    ScreenSyncStateModel,
 )
 
 
@@ -68,17 +71,88 @@ class SqlAlchemyScreenRepository:
     ) -> list[Screen]:
         statement = select(ScreenModel).where(ScreenModel.user_id == user_id)
         if filter_by_name:
-            statement = statement.where(ScreenModel.name.ilike(f"%{filter_by_name}%"))
+            search = f"%{filter_by_name}%"
+            statement = statement.where(
+                or_(ScreenModel.name.ilike(search), ScreenModel.screen_code.ilike(search))
+            )
         result = await self.session.scalars(
             statement.order_by(ScreenModel.created_at, ScreenModel.id).offset(offset).limit(limit)
         )
         return [to_screen(model) for model in result]
 
-    async def count_by_user_id(self, user_id: UUID, *, filter_by_name: str | None = None) -> int:
+    async def count_by_user_id(
+        self,
+        user_id: UUID,
+        *,
+        filter_by_name: str | None = None,
+        filter_by_status: str | None = None,
+    ) -> int:
         statement = select(func.count(ScreenModel.id)).where(ScreenModel.user_id == user_id)
         if filter_by_name:
-            statement = statement.where(ScreenModel.name.ilike(f"%{filter_by_name}%"))
+            search = f"%{filter_by_name}%"
+            statement = statement.where(
+                or_(ScreenModel.name.ilike(search), ScreenModel.screen_code.ilike(search))
+            )
+        if filter_by_status in {"ACTIVE", "INACTIVE"}:
+            statement = statement.where(ScreenModel.status == filter_by_status)
+        elif filter_by_status == "SYNC_ERROR":
+            statement = statement.join(
+                ScreenSyncStateModel,
+                and_(
+                    ScreenSyncStateModel.screen_id == ScreenModel.id,
+                    ScreenSyncStateModel.sync_status == "FAILED",
+                ),
+            )
         return int(await self.session.scalar(statement) or 0)
+
+    async def list_with_dashboard_state_by_user_id(
+        self,
+        user_id: UUID,
+        *,
+        filter_by_name: str | None = None,
+        filter_by_status: str | None = None,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> list[tuple[Screen, Playlist | None, ScreenSyncState | None]]:
+        statement = (
+            select(ScreenModel, PlaylistModel, ScreenSyncStateModel)
+            .outerjoin(
+                ScreenPlaylistAssignmentModel,
+                and_(
+                    ScreenPlaylistAssignmentModel.screen_id == ScreenModel.id,
+                    ScreenPlaylistAssignmentModel.unassigned_at.is_(None),
+                ),
+            )
+            .outerjoin(
+                PlaylistModel,
+                and_(
+                    PlaylistModel.id == ScreenPlaylistAssignmentModel.playlist_id,
+                    PlaylistModel.user_id == user_id,
+                ),
+            )
+            .outerjoin(ScreenSyncStateModel, ScreenSyncStateModel.screen_id == ScreenModel.id)
+            .where(ScreenModel.user_id == user_id)
+        )
+        if filter_by_name:
+            search = f"%{filter_by_name}%"
+            statement = statement.where(
+                or_(ScreenModel.name.ilike(search), ScreenModel.screen_code.ilike(search))
+            )
+        if filter_by_status in {"ACTIVE", "INACTIVE"}:
+            statement = statement.where(ScreenModel.status == filter_by_status)
+        elif filter_by_status == "SYNC_ERROR":
+            statement = statement.where(ScreenSyncStateModel.sync_status == "FAILED")
+        result = await self.session.execute(
+            statement.order_by(ScreenModel.created_at, ScreenModel.id).offset(offset).limit(limit)
+        )
+        return [
+            (
+                to_screen(screen),
+                to_playlist(playlist) if playlist is not None else None,
+                to_sync_state(sync_state) if sync_state is not None else None,
+            )
+            for screen, playlist, sync_state in result
+        ]
 
     async def save(self, screen: Screen) -> Screen:
         model = ScreenModel()

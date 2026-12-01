@@ -36,7 +36,7 @@ async def test_mobile_google_callback_redirects_with_one_time_code_only(
     assert response.status_code == 303
     parsed_redirect = urlparse(response.headers["location"])
     assert f"{parsed_redirect.scheme}://{parsed_redirect.netloc}{parsed_redirect.path}" == (
-        "com.adveno.advenouserapp://auth-callback"
+        "adveno://auth-callback"
     )
     handoff_code = parse_qs(parsed_redirect.query)["code"][0]
     assert "refresh-token" not in response.headers["location"]
@@ -73,7 +73,5 @@ async def test_mobile_google_callback_returns_provider_error_to_the_app(
     )
 
     assert response.status_code == 303
-    assert response.headers["location"] == (
-        "com.adveno.advenouserapp://auth-callback?error_code=OAUTH_ACCESS_DENIED"
-    )
+    assert response.headers["location"] == ("adveno://auth-callback?error_code=OAUTH_ACCESS_DENIED")
     assert "max-age=0" in response.headers["set-cookie"].lower()

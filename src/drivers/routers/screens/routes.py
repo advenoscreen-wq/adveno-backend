@@ -42,6 +42,8 @@ from drivers.schemas.screens import (
     ReportScreenPlaybackEventsResponse,
     ScreenCredentialVerificationResponse,
     ScreenListItemResponse,
+    ScreenListPlaylistResponse,
+    ScreenListSyncStateResponse,
     ScreenPlaylistAssignmentResponse,
     ScreenResponse,
     ScreenSyncAcknowledgmentRequest,
@@ -227,19 +229,53 @@ async def list_screens(
     current_user: CurrentUser,
     use_case: ListScreens,
     filter_by_name: str | None = Query(default=None, max_length=255),
+    filter_by_status: str | None = Query(
+        default=None, pattern=r"(?i)^(active|inactive|sync_error)$"
+    ),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> PaginationResponse[ScreenListItemResponse]:
     result = await use_case(
         user_id=current_user.id,
         filter_by_name=filter_by_name,
+        filter_by_status=filter_by_status,
         page=page,
         limit=limit,
     )
     return PaginationResponse[ScreenListItemResponse](
         items=[
-            ScreenListItemResponse.model_validate(screen, from_attributes=True)
-            for screen in result.items
+            ScreenListItemResponse(
+                id=item.screen.id,
+                screen_code=item.screen.screen_code,
+                name=item.screen.name,
+                status=item.screen.status,
+                updated_at=item.screen.updated_at,
+                device_model=item.screen.device_model,
+                app_version=item.screen.app_version,
+                last_seen_at=item.screen.last_seen_at,
+                last_successful_sync_at=item.screen.last_successful_sync_at,
+                assigned_playlist=(
+                    ScreenListPlaylistResponse(
+                        id=item.assigned_playlist.id,
+                        name=item.assigned_playlist.name,
+                        version=item.assigned_playlist.version,
+                    )
+                    if item.assigned_playlist is not None
+                    else None
+                ),
+                sync_state=(
+                    ScreenListSyncStateResponse(
+                        desired_revision=item.sync_state.desired_revision,
+                        applied_revision=item.sync_state.applied_revision,
+                        sync_status=item.sync_state.sync_status,
+                        last_successful_sync_at=item.sync_state.last_successful_sync_at,
+                        last_error=item.sync_state.last_error,
+                    )
+                    if item.sync_state is not None
+                    else None
+                ),
+            )
+            for item in result.items
         ],
         total_pages=result.total_pages,
         total_items=result.total_items,
