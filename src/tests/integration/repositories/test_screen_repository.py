@@ -10,6 +10,7 @@ from adapters.repositories.domain_repositories import (
     SqlAlchemyScreenRepository,
     SqlAlchemyUserRepository,
 )
+from adapters.repositories.screen_repository import SqlAlchemyScreenRepository as ScreenRepository
 from domain import Screen, User
 
 
@@ -31,3 +32,16 @@ async def test_screen_repository_round_trips_domain_entity(
     assert loaded is not None
     assert loaded.id == screen.id
     assert loaded.name == "Lobby"
+
+
+@pytest.mark.integration
+async def test_screen_code_generation_increments_per_name_prefix(
+    integration_session: AsyncSession,
+) -> None:
+    repository = ScreenRepository(integration_session)
+
+    first = await repository.generate_screen_code("Irshad Ismail")
+    second = await repository.generate_screen_code("Irshad 2")
+
+    assert first == "IRS-001"
+    assert second == "IRS-002"

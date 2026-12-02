@@ -39,6 +39,7 @@ from application.use_cases.screens.acknowledge_screen_sync_use_case import (
 from application.use_cases.screens.create_screen_admin_session_use_case import (
     CreateScreenAdminSessionUseCase,
 )
+from application.use_cases.screens.get_screen_use_case import GetScreenUseCase
 from application.use_cases.screens.logout_screen_use_case import LogoutScreenUseCase
 from application.use_cases.screens.verify_screen_admin_session_use_case import (
     VerifyScreenAdminSessionUseCase,
@@ -46,6 +47,7 @@ from application.use_cases.screens.verify_screen_admin_session_use_case import (
 from application.use_cases.screens.verify_screen_credential_use_case import (
     VerifyScreenCredentialUseCase,
 )
+from ports.repositories.playlist_repository import PlaylistRepository
 from ports.repositories.screen_admin_session_repository import ScreenAdminSessionRepository
 from ports.repositories.screen_credential_repository import ScreenCredentialRepository
 from ports.repositories.screen_pairing_session_repository import (
@@ -58,6 +60,7 @@ from ports.repositories.user_session_repository import UserSessionRepository
 from ports.services.cache_service import CacheService
 from ports.services.oauth_provider import OAuthProvider
 from ports.services.pin_hasher import PinHasher
+from ports.services.storage_service import StorageService
 
 
 def _async_port_mock(port: type, *methods: str) -> Mock:
@@ -146,6 +149,8 @@ def pairing_session_repo() -> Mock:
 def screen_repo() -> Mock:
     repository = _async_port_mock(
         ScreenRepository,
+        "generate_screen_code",
+        "get_detail_by_id",
         "get_by_id",
         "get_by_screen_code",
         "list_all",
@@ -155,9 +160,35 @@ def screen_repo() -> Mock:
         "save",
         "update",
     )
+    repository.generate_screen_code.return_value = "IRS-001"
     repository.save.side_effect = lambda screen: screen
     repository.update.side_effect = lambda screen: screen
     return repository
+
+
+@pytest.fixture
+def playlist_repo() -> Mock:
+    return _async_port_mock(PlaylistRepository, "get_by_id")
+
+
+@pytest.fixture
+def storage_service() -> Mock:
+    service = Mock(spec=StorageService)
+    service.get_public_url.return_value = "https://storage.example/public/media.png"
+    return service
+
+
+@pytest.fixture
+def get_screen_use_case(
+    screen_repo: Mock, playlist_repo: Mock, storage_service: Mock
+) -> GetScreenUseCase:
+    return GetScreenUseCase(
+        screen_repository=screen_repo,
+        playlist_repository=playlist_repo,
+        storage_service=storage_service,
+        media_storage_bucket="adveno",
+        heartbeat_timeout_seconds=120,
+    )
 
 
 @pytest.fixture
@@ -317,11 +348,13 @@ def issue_paired_screen_credential_use_case(
     pairing_session_repo: Mock,
     screen_credential_repo: Mock,
     screen_sync_state_repo: Mock,
+    screen_admin_session_repo: Mock,
 ) -> IssuePairedScreenCredentialUseCase:
     return IssuePairedScreenCredentialUseCase(
         pairing_session_repository=pairing_session_repo,
         screen_credential_repository=screen_credential_repo,
         screen_sync_state_repository=screen_sync_state_repo,
+        screen_admin_session_repository=screen_admin_session_repo,
     )
 
 

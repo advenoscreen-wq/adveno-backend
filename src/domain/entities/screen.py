@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import secrets
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID, uuid4
@@ -10,6 +11,13 @@ from domain.exceptions import DomainError, InvalidStateTransition
 from domain.value_object import ScreenStatus
 
 _SCREEN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def screen_code_prefix(source_text: str) -> str:
+    """Return the first three normalized letters for a readable screen code."""
+    ascii_text = unicodedata.normalize("NFKD", source_text).encode("ascii", "ignore").decode()
+    letters = "".join(character for character in ascii_text if character.isalpha()).upper()
+    return letters[:3] if len(letters) >= 3 else "SCR"
 
 
 def generate_screen_code() -> str:
@@ -29,6 +37,7 @@ class Screen:
     name: str = ""
     device_model: str | None = None
     app_version: str | None = None
+    location: str | None = None
     status: ScreenStatus = ScreenStatus.ACTIVE
     last_seen_at: datetime | None = None
     last_successful_sync_at: datetime | None = None
@@ -40,6 +49,8 @@ class Screen:
             raise DomainError("screen_code is required")
         if not self.name.strip():
             raise DomainError("screen name is required")
+        if self.location is not None and len(self.location) > 255:
+            raise DomainError("screen location must be at most 255 characters")
         for timestamp in (
             self.last_seen_at,
             self.last_successful_sync_at,
@@ -66,6 +77,31 @@ class Screen:
         if not name.strip():
             raise DomainError("screen name is required")
         self.name = name.strip()
+        self.updated_at = utc_now()
+
+    def update_details(
+        self,
+        *,
+        name: str | None = None,
+        location: str | None = None,
+        update_location: bool = False,
+        screen_code: str | None = None,
+    ) -> None:
+        if name is not None:
+            normalized_name = name.strip()
+            if not normalized_name:
+                raise DomainError("screen name is required")
+            self.name = normalized_name
+        if update_location:
+            normalized_location = location.strip() if location is not None else None
+            if normalized_location is not None and len(normalized_location) > 255:
+                raise DomainError("screen location must be at most 255 characters")
+            self.location = normalized_location or None
+        if screen_code is not None:
+            normalized_code = screen_code.strip().upper()
+            if not _valid_screen_code(normalized_code):
+                raise DomainError("screen code must use the format ABC-001")
+            self.screen_code = normalized_code
         self.updated_at = utc_now()
 
     def record_heartbeat(
@@ -101,3 +137,15 @@ class Screen:
         if app_version is not None:
             self.app_version = app_version
         self.updated_at = utc_now()
+
+
+def _valid_screen_code(value: str) -> bool:
+    prefix, separator, number = value.partition("-")
+    return (
+        separator == "-"
+        and len(prefix) == 3
+        and prefix.isascii()
+        and prefix.isalpha()
+        and number.isdigit()
+        and len(number) >= 3
+    )

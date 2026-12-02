@@ -5,7 +5,7 @@ from domain.entities.audit_log import AuditLog
 from domain.entities.media_asset import MediaAsset
 from domain.entities.playlist import Playlist
 from domain.entities.playlist_item import PlaylistItem
-from domain.entities.screen import Screen
+from domain.entities.screen import Screen, screen_code_prefix
 from domain.entities.screen_admin_session import ScreenAdminSession
 from domain.entities.screen_credential import ScreenCredential
 from domain.entities.screen_pairing_session import ScreenPairingSession
@@ -28,6 +28,7 @@ __all__ = [
     "ScreenPlaybackEvent",
     "ScreenPlaylistAssignment",
     "ScreenSyncState",
+    "screen_code_prefix",
     "User",
     "UserSession",
 ]

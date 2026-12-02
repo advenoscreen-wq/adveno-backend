@@ -61,6 +61,30 @@ async def test_update_screen_returns_not_found_for_unknown_screen(
     assert response.json()["error"]["code"] == "SCREEN_NOT_FOUND"
 
 
+async def test_update_screen_changes_location_and_code(
+    client: httpx.AsyncClient,
+    integration_session: AsyncSession,
+) -> None:
+    screen = await SqlAlchemyScreenRepository(integration_session).save(
+        Screen(user_id=USER_ID, screen_code="SCR-OLD-CODE", name="Lobby")
+    )
+    await integration_session.commit()
+
+    response = await client.patch(
+        f"/api/v1/screens/{screen.id}",
+        headers={"Authorization": "Bearer valid-access-token"},
+        json={"screen_code": "IRS-007", "location": "  Floor 2  "},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["screen_code"] == "IRS-007"
+    assert response.json()["location"] == "Floor 2"
+    updated = await SqlAlchemyScreenRepository(integration_session).get_by_id(screen.id)
+    assert updated is not None
+    assert updated.screen_code == "IRS-007"
+    assert updated.location == "Floor 2"
+
+
 async def test_update_screen_rejects_blank_name(client: httpx.AsyncClient) -> None:
     response = await client.patch(
         f"/api/v1/screens/{uuid4()}",

@@ -1,5 +1,6 @@
 """Integration tests for retrieving screens and their active playlist."""
 
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import httpx
@@ -7,12 +8,28 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.repositories.domain_repositories import (
+    SqlAlchemyMediaAssetRepository,
     SqlAlchemyPlaylistRepository,
+    SqlAlchemyScreenCredentialRepository,
     SqlAlchemyScreenPlaylistAssignmentRepository,
     SqlAlchemyScreenRepository,
+    SqlAlchemyScreenSyncStateRepository,
+)
+from adapters.repositories.screen_playback_event_repository import (
+    SqlAlchemyScreenPlaybackEventRepository,
 )
 from adapters.repositories.user_repository import SqlAlchemyUserRepository
-from domain import Playlist, Screen, ScreenPlaylistAssignment, User
+from domain import (
+    MediaAsset,
+    Playlist,
+    Screen,
+    ScreenCredential,
+    ScreenPlaybackEvent,
+    ScreenPlaylistAssignment,
+    ScreenSyncState,
+    User,
+)
+from domain.value_object import MediaType, SyncStatus
 
 pytestmark = pytest.mark.integration
 
@@ -35,6 +52,10 @@ async def test_get_screen_returns_null_assigned_playlist_when_unassigned(
     assert response.status_code == 200
     assert response.json()["id"] == str(screen.id)
     assert response.json()["assigned_playlist"] is None
+    assert response.json()["connection"]["status"] == "OFFLINE"
+    assert response.json()["credential"]["status"] == "NEVER_ISSUED"
+    assert response.json()["sync_state"] is None
+    assert response.json()["latest_playback"] is None
 
 
 async def test_get_screen_returns_active_assigned_playlist(
@@ -57,6 +78,67 @@ async def test_get_screen_returns_active_assigned_playlist(
     assert response.status_code == 200
     assert response.json()["assigned_playlist"]["id"] == str(playlist.id)
     assert response.json()["assigned_playlist"]["name"] == "Lobby playlist"
+
+
+async def test_get_screen_returns_connection_sync_credential_and_latest_playback_details(
+    client: httpx.AsyncClient,
+    integration_session: AsyncSession,
+) -> None:
+    screen_repository = SqlAlchemyScreenRepository(integration_session)
+    screen = Screen(user_id=USER_ID, name="Diagnostics TV")
+    played_at = datetime.now(UTC)
+    screen.record_heartbeat(at=played_at)
+    await screen_repository.save(screen)
+    await SqlAlchemyScreenSyncStateRepository(integration_session).save(
+        ScreenSyncState(
+            screen_id=screen.id,
+            desired_revision=12,
+            applied_revision=10,
+            sync_status=SyncStatus.SYNCING,
+        )
+    )
+    credential = ScreenCredential(screen_id=screen.id, credential_hash="only-hashed")
+    await SqlAlchemyScreenCredentialRepository(integration_session).save(credential)
+    media = await SqlAlchemyMediaAssetRepository(integration_session).save(
+        MediaAsset(
+            user_id=USER_ID,
+            name="Summer Campaign",
+            media_type=MediaType.IMAGE,
+            mime_type="image/png",
+            storage_path="users/example/summer.png",
+            file_size=128,
+            checksum="current-checksum",
+        )
+    )
+    event = ScreenPlaybackEvent(
+        screen_id=screen.id,
+        event_id=uuid4(),
+        playlist_id=uuid4(),
+        playlist_item_id=uuid4(),
+        media_asset_id=media.id,
+        playlist_version=3,
+        media_checksum="played-checksum",
+        played_at=played_at,
+    )
+    await SqlAlchemyScreenPlaybackEventRepository(integration_session).save_many_idempotently(
+        [event]
+    )
+    await integration_session.commit()
+
+    response = await client.get(f"/api/v1/screens/{screen.id}", headers=AUTH_HEADERS)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["connection"]["status"] == "ONLINE"
+    assert body["sync_state"]["desired_revision"] == 12
+    assert body["sync_state"]["applied_revision"] == 10
+    assert body["sync_state"]["sync_status"] == "SYNCING"
+    assert body["credential"]["status"] == "ACTIVE"
+    assert "credential_hash" not in body["credential"]
+    assert body["latest_playback"]["event_id"] == str(event.event_id)
+    assert body["latest_playback"]["completion_status"] == "INCOMPLETE"
+    assert body["latest_playback"]["media"]["name"] == "Summer Campaign"
+    assert body["latest_playback"]["media"]["media_url"].endswith("/media/users/example/summer.png")
 
 
 async def test_get_screen_returns_not_found_for_unknown_or_unowned_screen(

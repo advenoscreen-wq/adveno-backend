@@ -384,15 +384,77 @@ requests per row. Optional `filter_by_status` accepts `active`, `inactive`, or
 
 ### `PATCH /api/v1/screens/{screen_id}`
 
-Updates a screen's user-managed display name. Requires a valid Supabase access
-token. The screen must belong to the authenticated user. Device details such as
-`device_model`, `app_version`, heartbeat, screen code, and synchronization state
-remain managed by the TV/backend.
+Updates the screen's user-managed display name, location, and/or screen code.
+Requires a valid Supabase access token. The screen must belong to the
+authenticated user. The screen code is unique and must use three ASCII letters,
+a hyphen, and at least three digits (for example `IRS-001`). Location may be
+cleared with `null`.
 
-**Request:** `{"name": "Lobby TV"}`
+**Request:** `{"name": "Lobby TV", "location": "Floor 2", "screen_code": "IRS-001"}`
 
-**Response `200`:** the updated screen ID, screen code, name, status, and update
+All fields are optional, but at least one must be supplied. The response
+includes the updated screen ID, code, name, location, status, and update
 timestamp. An unknown or another user's screen returns `404 SCREEN_NOT_FOUND`.
+
+New screen codes are generated from the first three letters of the screen name
+(falling back to `SCR`) followed by a per-prefix, increasing number padded to at
+least three digits, such as `IRS-001`, `IRS-002`. A database counter makes
+generation safe for concurrent registrations.
+
+### `GET /api/v1/screens/{screen_id}/playback-events`
+
+Returns paginated playback audit history for an owned screen. Requires a valid
+Supabase access token. Screen identity and heading data are omitted; use the
+screen detail endpoint for those fields.
+
+Query parameters: `period` is `TODAY` (default), `YESTERDAY`, `LAST_7_DAYS`, or
+`CUSTOM`; custom periods require UTC-aware `from` and `to` timestamps with
+`from < to`. `search` filters event, playlist, and media identifiers/names.
+`completion_status` may be `COMPLETED` or `INCOMPLETE`. `page` defaults to 1;
+`limit` defaults to 20 and is capped at 100. Events are ordered newest first.
+`summary` counts today's events and completed/incomplete events in the selected
+period (independent of text and completion filters); pagination totals reflect
+all supplied filters. An incomplete event has `played_complete_at: null` and is
+not asserted to be currently playing.
+
+Each item includes event and playlist/media IDs, playlist and media names where
+the records still exist, current public media URL and checksum when available,
+the checksum recorded at playback, integrity status, playback timestamps,
+duration when completed, and receipt time. The audit event is retained even if
+the referenced playlist or media has since been deleted.
+
+**Response `200` shape:**
+
+```json
+{
+  "summary": {"events_today": 128, "completed_events": 124, "incomplete_events": 4},
+  "items": [{
+    "event_id": "00000000-0000-0000-0000-000000000001",
+    "playlist_id": "00000000-0000-0000-0000-000000000002",
+    "playlist_name": "Summer Promo Loop",
+    "playlist_item_id": "00000000-0000-0000-0000-000000000003",
+    "playlist_version": 2,
+    "media_asset_id": "00000000-0000-0000-0000-000000000004",
+    "media_name": "summer-promo.mp4",
+    "media_type": "VIDEO",
+    "media_url": "https://project.supabase.co/storage/v1/object/public/media/summer-promo.mp4",
+    "media_checksum_at_play": "sha256-at-play",
+    "current_media_checksum": "sha256-current",
+    "integrity_status": "DIFFERS_FROM_CURRENT_ASSET",
+    "played_at": "2026-12-02T12:28:10Z",
+    "played_complete_at": "2026-12-02T12:28:40Z",
+    "duration_seconds": 30.0,
+    "completion_status": "COMPLETED",
+    "received_at": "2026-12-02T12:28:41Z"
+  }],
+  "total_pages": 1,
+  "total_items": 1,
+  "has_next": false,
+  "has_prev": false,
+  "limit": 20,
+  "page": 1
+}
+```
 
 ### `POST /api/v1/screens/{screen_id}/disconnect`
 
@@ -416,8 +478,75 @@ sessions, playlist assignments, and sync state. Returns `204 NO CONTENT`.
 
 ### `GET /api/v1/screens/{screen_id}`
 
-Returns the screen and its active `assigned_playlist`, or `null` when no playlist
-is assigned. Requires authentication and screen ownership.
+Returns the screen detail for the authenticated owner. In addition to screen
+identity and `assigned_playlist` (the existing playlist response, or `null`),
+the response includes device/app details, provision date, heartbeat-derived
+connection status, sync state, credential status without credential secrets,
+and the latest recorded playback event with media details when that media still
+exists. `connection.status` is `ONLINE`, `OFFLINE`, or `INACTIVE`; online status
+uses the configured heartbeat timeout. Credential status is `ACTIVE`,
+`REVOKED`, or `NEVER_ISSUED`. A playback record with no completion time is
+reported as `INCOMPLETE`; that does not mean playback is currently active.
+
+**Response `200`:**
+
+```json
+{
+  "id": "00000000-0000-0000-0000-000000000001",
+  "screen_code": "SCR-ABCD-EFGH-JKLM-NPQR",
+  "name": "Reception Main TV",
+  "status": "ACTIVE",
+  "updated_at": "2026-12-01T12:20:00Z",
+  "created_at": "2026-11-30T12:00:00Z",
+  "device_model": "Android TV",
+  "app_version": "2.4.1",
+  "connection": {
+    "status": "ONLINE",
+    "last_seen_at": "2026-12-01T12:20:00Z",
+    "heartbeat_timeout_seconds": 120
+  },
+  "assigned_playlist": null,
+  "sync_state": {
+    "desired_revision": 84,
+    "applied_revision": 84,
+    "sync_status": "SYNCED",
+    "last_sync_started_at": "2026-12-01T12:18:00Z",
+    "last_successful_sync_at": "2026-12-01T12:18:00Z",
+    "last_error": null
+  },
+  "credential": {
+    "status": "ACTIVE",
+    "created_at": "2026-11-30T12:01:00Z",
+    "last_used_at": "2026-12-01T12:20:00Z",
+    "revoked_at": null
+  },
+  "latest_playback": {
+    "event_id": "00000000-0000-0000-0000-000000000010",
+    "playlist_id": "00000000-0000-0000-0000-000000000002",
+    "playlist_item_id": "00000000-0000-0000-0000-000000000004",
+    "media_asset_id": "00000000-0000-0000-0000-000000000003",
+    "playlist_version": 3,
+    "media_checksum": "played-checksum",
+    "played_at": "2026-12-01T12:19:00Z",
+    "played_complete_at": null,
+    "completion_status": "INCOMPLETE",
+    "media": {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "name": "Summer Campaign",
+      "media_type": "IMAGE",
+      "mime_type": "image/png",
+      "checksum": "current-checksum",
+      "media_url": "https://project.supabase.co/storage/v1/object/public/adveno/users/example/summer.png"
+    }
+  }
+}
+```
+
+`sync_state`, `latest_playback`, or `latest_playback.media` can be `null` when
+the corresponding record is absent. Resolution, network diagnostics, and
+client architecture are not persisted by the current backend and are not
+included. Only the latest playback event is returned; the full history belongs
+to the playback activity endpoint.
 
 ### `PUT /api/v1/screens/{screen_id}/playlist`
 

@@ -51,6 +51,7 @@ def to_screen(model: ScreenModel) -> Screen:
         user_id=model.user_id,
         screen_code=model.screen_code,
         name=model.name,
+        location=model.location,
         device_model=model.device_model,
         app_version=model.app_version,
         status=ScreenStatus(model.status),
@@ -176,6 +177,7 @@ def apply_screen(entity: Screen, model: ScreenModel) -> None:
     model.user_id = entity.user_id
     model.screen_code = entity.screen_code
     model.name = entity.name
+    model.location = entity.location
     model.device_model = entity.device_model
     model.app_version = entity.app_version
     model.status = entity.status.value

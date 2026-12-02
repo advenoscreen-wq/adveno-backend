@@ -1,5 +1,7 @@
 """Screen management routes for the user-facing app."""
 
+from datetime import datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response, status
@@ -7,6 +9,7 @@ from fastapi import APIRouter, Query, Response, status
 from application.use_cases.screens.commands import (
     AcknowledgeScreenSyncCommand,
     CreateScreenAdminSessionCommand,
+    GetScreenPlaybackLogsCommand,
     PlaybackEventData,
     ReportScreenPlaybackEventsCommand,
     VerifyScreenAdminSessionCommand,
@@ -21,6 +24,7 @@ from drivers.routers.screens.dependencies import (
     DisconnectScreen,
     GetAssignedPlaylist,
     GetScreen,
+    GetScreenPlaybackLogs,
     ListScreens,
     LogoutScreen,
     ProtectedScreenAdminSessionDependency,
@@ -40,10 +44,18 @@ from drivers.schemas.screens import (
     CreateScreenAdminSessionResponse,
     ReportScreenPlaybackEventsRequest,
     ReportScreenPlaybackEventsResponse,
+    ScreenConnectionResponse,
+    ScreenCredentialStatusResponse,
     ScreenCredentialVerificationResponse,
+    ScreenDetailSyncStateResponse,
+    ScreenLatestPlaybackMediaResponse,
+    ScreenLatestPlaybackResponse,
     ScreenListItemResponse,
     ScreenListPlaylistResponse,
     ScreenListSyncStateResponse,
+    ScreenPlaybackLogItemResponse,
+    ScreenPlaybackLogsResponse,
+    ScreenPlaybackLogSummaryResponse,
     ScreenPlaylistAssignmentResponse,
     ScreenResponse,
     ScreenSyncAcknowledgmentRequest,
@@ -55,6 +67,69 @@ from drivers.schemas.screens import (
 )
 
 router = APIRouter(prefix="/screens", tags=["screens"])
+
+
+@router.get("/{screen_id}/playback-events", response_model=ScreenPlaybackLogsResponse)
+async def get_screen_playback_logs(
+    screen_id: UUID,
+    current_user: CurrentUser,
+    use_case: GetScreenPlaybackLogs,
+    period: Literal["TODAY", "YESTERDAY", "LAST_7_DAYS", "CUSTOM"] = Query(default="TODAY"),
+    from_datetime: Annotated[datetime | None, Query(alias="from")] = None,
+    to_datetime: Annotated[datetime | None, Query(alias="to")] = None,
+    search: str | None = Query(default=None, max_length=255),
+    completion_status: Literal["COMPLETED", "INCOMPLETE"] | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> ScreenPlaybackLogsResponse:
+    result = await use_case(
+        GetScreenPlaybackLogsCommand(
+            screen_id=screen_id,
+            user_id=current_user.id,
+            period=period,
+            start=from_datetime,
+            end=to_datetime,
+            search=search,
+            completion_status=completion_status,
+            page=page,
+            limit=limit,
+        )
+    )
+    return ScreenPlaybackLogsResponse(
+        summary=ScreenPlaybackLogSummaryResponse(
+            events_today=result.summary.events_today,
+            completed_events=result.summary.completed_events,
+            incomplete_events=result.summary.incomplete_events,
+        ),
+        items=[
+            ScreenPlaybackLogItemResponse(
+                event_id=item.event.event_id,
+                playlist_id=item.event.playlist_id,
+                playlist_name=item.playlist_name,
+                playlist_item_id=item.event.playlist_item_id,
+                playlist_version=item.event.playlist_version,
+                media_asset_id=item.event.media_asset_id,
+                media_name=item.media.name if item.media is not None else None,
+                media_type=item.media.media_type if item.media is not None else None,
+                media_url=item.media_url,
+                media_checksum_at_play=item.event.media_checksum,
+                current_media_checksum=item.media.checksum if item.media is not None else None,
+                integrity_status=item.integrity_status,
+                played_at=item.event.played_at,
+                played_complete_at=item.event.played_complete_at,
+                duration_seconds=item.duration_seconds,
+                completion_status=item.completion_status,
+                received_at=item.received_at,
+            )
+            for item in result.items
+        ],
+        total_pages=result.total_pages,
+        total_items=result.total_items,
+        has_next=result.has_next,
+        has_prev=result.has_prev,
+        limit=result.limit,
+        page=result.page,
+    )
 
 
 @router.post(
@@ -248,6 +323,7 @@ async def list_screens(
                 id=item.screen.id,
                 screen_code=item.screen.screen_code,
                 name=item.screen.name,
+                location=item.screen.location,
                 status=item.screen.status,
                 updated_at=item.screen.updated_at,
                 device_model=item.screen.device_model,
@@ -293,15 +369,79 @@ async def get_screen(
     use_case: GetScreen,
 ) -> ScreenResponse:
     result = await use_case(screen_id=screen_id, user_id=current_user.id)
+    credential = result.credential
+    playback = result.latest_playback
     return ScreenResponse(
         id=result.screen.id,
         screen_code=result.screen.screen_code,
         name=result.screen.name,
+        location=result.screen.location,
         status=result.screen.status,
         updated_at=result.screen.updated_at,
+        created_at=result.screen.created_at,
+        device_model=result.screen.device_model,
+        app_version=result.screen.app_version,
+        connection=ScreenConnectionResponse(
+            status=result.connection_status,
+            last_seen_at=result.screen.last_seen_at,
+            heartbeat_timeout_seconds=result.heartbeat_timeout_seconds,
+        ),
         assigned_playlist=(
             PlaylistResponse.from_entity(result.assigned_playlist)
             if result.assigned_playlist is not None
+            else None
+        ),
+        sync_state=(
+            ScreenDetailSyncStateResponse(
+                desired_revision=result.sync_state.desired_revision,
+                applied_revision=result.sync_state.applied_revision,
+                sync_status=result.sync_state.sync_status,
+                last_sync_started_at=result.sync_state.last_sync_started_at,
+                last_successful_sync_at=result.sync_state.last_successful_sync_at,
+                last_error=result.sync_state.last_error,
+            )
+            if result.sync_state is not None
+            else None
+        ),
+        credential=ScreenCredentialStatusResponse(
+            status=(
+                "NEVER_ISSUED"
+                if credential is None
+                else "REVOKED"
+                if credential.revoked_at is not None
+                else "ACTIVE"
+            ),
+            created_at=credential.created_at if credential is not None else None,
+            last_used_at=credential.last_used_at if credential is not None else None,
+            revoked_at=credential.revoked_at if credential is not None else None,
+        ),
+        latest_playback=(
+            ScreenLatestPlaybackResponse(
+                event_id=playback.event.event_id,
+                playlist_id=playback.event.playlist_id,
+                playlist_item_id=playback.event.playlist_item_id,
+                media_asset_id=playback.event.media_asset_id,
+                playlist_version=playback.event.playlist_version,
+                media_checksum=playback.event.media_checksum,
+                played_at=playback.event.played_at,
+                played_complete_at=playback.event.played_complete_at,
+                completion_status=(
+                    "COMPLETED" if playback.event.played_complete_at is not None else "INCOMPLETE"
+                ),
+                media=(
+                    ScreenLatestPlaybackMediaResponse(
+                        id=playback.media.id,
+                        name=playback.media.name,
+                        media_type=playback.media.media_type,
+                        mime_type=playback.media.mime_type,
+                        checksum=playback.media.checksum,
+                        media_url=playback.media_url,
+                    )
+                    if playback.media is not None and playback.media_url is not None
+                    else None
+                ),
+            )
+            if playback is not None
             else None
         ),
     )
@@ -355,11 +495,15 @@ async def update_screen(
         screen_id=screen_id,
         user_id=current_user.id,
         name=body.name,
+        location=body.location,
+        update_location="location" in body.model_fields_set,
+        screen_code=body.screen_code,
     )
     return UpdateScreenResponse(
         id=screen.id,
         screen_code=screen.screen_code,
         name=screen.name,
+        location=screen.location,
         status=screen.status,
         updated_at=screen.updated_at,
     )

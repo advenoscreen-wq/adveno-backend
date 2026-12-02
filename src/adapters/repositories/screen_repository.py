@@ -5,21 +5,36 @@ from __future__ import annotations
 from uuid import UUID
 
 from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from adapters.repositories.common import flush_session, log_repository_operations
 from adapters.repositories.mappers import (
     apply_screen,
+    to_credential,
+    to_media_asset,
     to_playlist,
     to_screen,
     to_sync_state,
 )
-from domain.entities.entities import Playlist, Screen, ScreenSyncState
+from domain import (
+    MediaAsset,
+    Playlist,
+    Screen,
+    ScreenCredential,
+    ScreenPlaybackEvent,
+    ScreenSyncState,
+    screen_code_prefix,
+)
 from domain.exceptions import PersistenceError
 from drivers.database.models.entities import (
+    MediaAssetModel,
     PlaylistModel,
+    ScreenCodeSequenceModel,
+    ScreenCredentialModel,
     ScreenModel,
+    ScreenPlaybackEventModel,
     ScreenPlaylistAssignmentModel,
     ScreenSyncStateModel,
 )
@@ -29,6 +44,124 @@ from drivers.database.models.entities import (
 class SqlAlchemyScreenRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def generate_screen_code(self, source_text: str) -> str:
+        prefix = screen_code_prefix(source_text)
+        while True:
+            statement = (
+                insert(ScreenCodeSequenceModel)
+                .values(prefix=prefix, last_number=1)
+                .on_conflict_do_update(
+                    index_elements=[ScreenCodeSequenceModel.prefix],
+                    set_={"last_number": ScreenCodeSequenceModel.last_number + 1},
+                )
+                .returning(ScreenCodeSequenceModel.last_number)
+            )
+            number = await self.session.scalar(statement)
+            if number is None:
+                raise RuntimeError("screen code sequence did not return a number")
+            candidate = f"{prefix}-{number:03d}"
+            existing = await self.session.scalar(
+                select(ScreenModel.id).where(ScreenModel.screen_code == candidate)
+            )
+            if existing is None:
+                return candidate
+
+    async def get_detail_by_id(
+        self, screen_id: UUID, *, user_id: UUID
+    ) -> (
+        tuple[
+            Screen,
+            Playlist | None,
+            ScreenSyncState | None,
+            ScreenCredential | None,
+            ScreenPlaybackEvent | None,
+            MediaAsset | None,
+        ]
+        | None
+    ):
+        latest_credential_id = (
+            select(ScreenCredentialModel.id)
+            .where(ScreenCredentialModel.screen_id == ScreenModel.id)
+            .order_by(
+                ScreenCredentialModel.revoked_at.is_(None).desc(),
+                ScreenCredentialModel.created_at.desc(),
+            )
+            .limit(1)
+            .correlate(ScreenModel)
+            .scalar_subquery()
+        )
+        latest_event_id = (
+            select(ScreenPlaybackEventModel.id)
+            .where(ScreenPlaybackEventModel.screen_id == ScreenModel.id)
+            .order_by(ScreenPlaybackEventModel.played_at.desc(), ScreenPlaybackEventModel.id.desc())
+            .limit(1)
+            .correlate(ScreenModel)
+            .scalar_subquery()
+        )
+        statement = (
+            select(
+                ScreenModel,
+                PlaylistModel,
+                ScreenSyncStateModel,
+                ScreenCredentialModel,
+                ScreenPlaybackEventModel,
+                MediaAssetModel,
+            )
+            .outerjoin(
+                ScreenPlaylistAssignmentModel,
+                and_(
+                    ScreenPlaylistAssignmentModel.screen_id == ScreenModel.id,
+                    ScreenPlaylistAssignmentModel.unassigned_at.is_(None),
+                ),
+            )
+            .outerjoin(
+                PlaylistModel,
+                and_(
+                    PlaylistModel.id == ScreenPlaylistAssignmentModel.playlist_id,
+                    PlaylistModel.user_id == user_id,
+                ),
+            )
+            .outerjoin(ScreenSyncStateModel, ScreenSyncStateModel.screen_id == ScreenModel.id)
+            .outerjoin(ScreenCredentialModel, ScreenCredentialModel.id == latest_credential_id)
+            .outerjoin(ScreenPlaybackEventModel, ScreenPlaybackEventModel.id == latest_event_id)
+            .outerjoin(
+                MediaAssetModel,
+                and_(
+                    MediaAssetModel.id == ScreenPlaybackEventModel.media_asset_id,
+                    MediaAssetModel.user_id == user_id,
+                ),
+            )
+            .where(ScreenModel.id == screen_id, ScreenModel.user_id == user_id)
+        )
+        row = (await self.session.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        screen_model, playlist_model, sync_model, credential_model, event_model, media_model = row
+        playback_event = (
+            ScreenPlaybackEvent(
+                id=event_model.id,
+                screen_id=event_model.screen_id,
+                event_id=event_model.event_id,
+                playlist_id=event_model.playlist_id,
+                playlist_item_id=event_model.playlist_item_id,
+                media_asset_id=event_model.media_asset_id,
+                playlist_version=event_model.playlist_version,
+                media_checksum=event_model.media_checksum,
+                played_at=event_model.played_at,
+                played_complete_at=event_model.played_complete_at,
+            )
+            if event_model is not None
+            else None
+        )
+        return (
+            to_screen(screen_model),
+            to_playlist(playlist_model) if playlist_model is not None else None,
+            to_sync_state(sync_model) if sync_model is not None else None,
+            to_credential(credential_model) if credential_model is not None else None,
+            playback_event,
+            to_media_asset(media_model) if media_model is not None else None,
+        )
 
     async def get_by_id(
         self, screen_id: UUID, *, user_id: UUID | None = None, for_update: bool = False

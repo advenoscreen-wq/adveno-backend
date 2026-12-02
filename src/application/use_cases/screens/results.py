@@ -11,6 +11,7 @@ from domain import (
     Screen,
     ScreenAdminSession,
     ScreenCredential,
+    ScreenPlaybackEvent,
     ScreenSyncState,
 )
 
@@ -37,6 +38,18 @@ class AssignedPlaylistResult:
 class GetScreenResult:
     screen: Screen
     assigned_playlist: Playlist | None
+    connection_status: str
+    heartbeat_timeout_seconds: int
+    sync_state: ScreenSyncState | None
+    credential: ScreenCredential | None
+    latest_playback: "LatestScreenPlaybackResult | None"
+
+
+@dataclass(frozen=True)
+class LatestScreenPlaybackResult:
+    event: ScreenPlaybackEvent
+    media: MediaAsset | None
+    media_url: str | None
 
 
 @dataclass(frozen=True)
@@ -67,6 +80,37 @@ class ScreenSyncCheckResult:
 class ReportScreenPlaybackEventsResult:
     stored_count: int
     duplicate_count: int
+
+
+@dataclass(frozen=True)
+class ScreenPlaybackLogSummary:
+    events_today: int
+    completed_events: int
+    incomplete_events: int
+
+
+@dataclass(frozen=True)
+class ScreenPlaybackLogItem:
+    event: ScreenPlaybackEvent
+    received_at: datetime
+    playlist_name: str | None
+    media: MediaAsset | None
+    media_url: str | None
+    integrity_status: str
+    duration_seconds: float | None
+    completion_status: str
+
+
+@dataclass(frozen=True)
+class ScreenPlaybackLogsResult:
+    summary: ScreenPlaybackLogSummary
+    items: list[ScreenPlaybackLogItem]
+    total_pages: int
+    total_items: int
+    has_next: bool
+    has_prev: bool
+    limit: int
+    page: int
 
 
 @dataclass(frozen=True)

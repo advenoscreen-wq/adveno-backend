@@ -41,6 +41,9 @@ from application.use_cases.screens.disconnect_screen_use_case import DisconnectS
 from application.use_cases.screens.get_assigned_playlist_use_case import (
     GetAssignedPlaylistUseCase,
 )
+from application.use_cases.screens.get_screen_playback_logs_use_case import (
+    GetScreenPlaybackLogsUseCase,
+)
 from application.use_cases.screens.get_screen_use_case import GetScreenUseCase
 from application.use_cases.screens.list_screens_use_case import ListScreensUseCase
 from application.use_cases.screens.logout_screen_use_case import LogoutScreenUseCase
@@ -244,6 +247,29 @@ ReportScreenPlaybackEvents = Annotated[
 ]
 
 
+def get_screen_playback_logs_use_case(
+    screen_repository: ScreenRepositoryDependency,
+    playback_event_repository: Annotated[
+        ScreenPlaybackEventRepository,
+        Depends(get_screen_playback_event_repository),
+    ],
+    storage_service: StorageServiceDependency,
+    settings: SettingsDependency,
+) -> GetScreenPlaybackLogsUseCase:
+    return GetScreenPlaybackLogsUseCase(
+        screen_repository=screen_repository,
+        playback_event_repository=playback_event_repository,
+        storage_service=storage_service,
+        bucket=settings.media_storage_bucket,
+    )
+
+
+GetScreenPlaybackLogs = Annotated[
+    GetScreenPlaybackLogsUseCase,
+    Depends(get_screen_playback_logs_use_case),
+]
+
+
 def get_update_screen_use_case(
     repository: ScreenRepositoryDependency,
 ) -> UpdateScreenUseCase:
@@ -380,15 +406,15 @@ ListScreens = Annotated[ListScreensUseCase, Depends(get_list_screens_use_case)]
 def get_get_screen_use_case(
     screen_repository: ScreenRepositoryDependency,
     playlist_repository: Annotated[PlaylistRepository, Depends(get_playlist_repository)],
-    assignment_repository: Annotated[
-        ScreenPlaylistAssignmentRepository,
-        Depends(get_assignment_repository),
-    ],
+    storage_service: StorageServiceDependency,
+    settings: SettingsDependency,
 ) -> GetScreenUseCase:
     return GetScreenUseCase(
         screen_repository=screen_repository,
         playlist_repository=playlist_repository,
-        assignment_repository=assignment_repository,
+        storage_service=storage_service,
+        media_storage_bucket=settings.media_storage_bucket,
+        heartbeat_timeout_seconds=settings.heartbeat_timeout_seconds,
     )
 
 

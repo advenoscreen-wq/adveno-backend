@@ -28,6 +28,19 @@ class ReportScreenPlaybackEventsCommand:
 
 
 @dataclass(frozen=True)
+class GetScreenPlaybackLogsCommand:
+    screen_id: UUID
+    user_id: UUID
+    period: str
+    start: datetime | None
+    end: datetime | None
+    search: str | None
+    completion_status: str | None
+    page: int
+    limit: int
+
+
+@dataclass(frozen=True)
 class VerifyScreenAdminSessionCommand:
     pin: str
 

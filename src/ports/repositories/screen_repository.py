@@ -3,10 +3,33 @@ from __future__ import annotations
 from typing import Protocol
 from uuid import UUID
 
-from domain import Playlist, Screen, ScreenSyncState
+from domain import (
+    MediaAsset,
+    Playlist,
+    Screen,
+    ScreenCredential,
+    ScreenPlaybackEvent,
+    ScreenSyncState,
+)
 
 
 class ScreenRepository(Protocol):
+    async def generate_screen_code(self, source_text: str) -> str: ...
+
+    async def get_detail_by_id(
+        self, screen_id: UUID, *, user_id: UUID
+    ) -> (
+        tuple[
+            Screen,
+            Playlist | None,
+            ScreenSyncState | None,
+            ScreenCredential | None,
+            ScreenPlaybackEvent | None,
+            MediaAsset | None,
+        ]
+        | None
+    ): ...
+
     async def get_by_id(
         self, screen_id: UUID, *, user_id: UUID | None = None, for_update: bool = False
     ) -> Screen | None: ...

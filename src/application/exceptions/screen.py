@@ -12,6 +12,15 @@ class ScreenNotFoundError(AppError):
         )
 
 
+class InvalidScreenPlaybackFilterError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            "The playback log date range is invalid.",
+            code="INVALID_PLAYBACK_LOG_FILTER",
+            status_code=422,
+        )
+
+
 class ScreenDeviceNotFoundError(AppError):
     """Raised when an authenticated device credential has no screen record."""
 
@@ -37,7 +46,7 @@ class ScreenDisconnectedError(AppError):
 class InvalidScreenUpdateError(AppError):
     def __init__(self) -> None:
         super().__init__(
-            "A valid screen name is required.",
+            "The screen name, location, or code is invalid.",
             code="INVALID_SCREEN_UPDATE",
             status_code=422,
         )

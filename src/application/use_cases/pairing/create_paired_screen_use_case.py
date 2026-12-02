@@ -66,9 +66,11 @@ class CreatePairedScreenUseCase:
         if session.screen_id is not None:
             raise PairingScreenAlreadyCreatedError()
 
+        screen_code = await self._screen_repository.generate_screen_code(command.name)
         screen = await self._screen_repository.save(
             Screen(
                 user_id=session.approved_by_user_id,
+                screen_code=screen_code,
                 name=command.name,
                 device_model=command.device_model,
                 app_version=command.app_version,

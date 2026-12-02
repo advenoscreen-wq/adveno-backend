@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from domain import Screen
+from domain import Screen, screen_code_prefix
 from domain.exceptions import InvalidStateTransition
 from domain.value_object import ScreenStatus
 
@@ -48,3 +48,21 @@ def test_screen_can_be_reactivated() -> None:
     screen.activate()
 
     assert screen.status is ScreenStatus.ACTIVE
+
+
+def test_screen_code_prefix_uses_first_three_name_letters() -> None:
+    assert screen_code_prefix("Irshad Ismail") == "IRS"
+
+
+def test_screen_code_prefix_falls_back_when_name_has_too_few_letters() -> None:
+    assert screen_code_prefix("TV 2") == "SCR"
+
+
+def test_screen_location_can_be_updated_or_cleared() -> None:
+    screen = Screen(user_id=uuid4(), screen_code="IRS-001", name="Lobby")
+
+    screen.update_details(location="Floor 2", update_location=True)
+    assert screen.location == "Floor 2"
+
+    screen.update_details(location=None, update_location=True)
+    assert screen.location is None

@@ -1,5 +1,7 @@
 """Schemas for user-managed screen operations."""
 
+from __future__ import annotations
+
 from datetime import datetime
 from uuid import UUID
 
@@ -11,6 +13,7 @@ from pydantic import (
     Field,
     ValidationInfo,
     field_validator,
+    model_validator,
 )
 
 from domain.value_object import MediaStatus, MediaType, ScreenStatus, SyncStatus
@@ -20,27 +23,111 @@ from drivers.schemas.playlists import PlaylistResponse
 class UpdateScreenRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=1, max_length=255)
+    name: str | None = Field(default=None, max_length=255)
+    location: str | None = Field(default=None, max_length=255)
+    screen_code: str | None = None
 
     @field_validator("name")
     @classmethod
-    def normalize_name(cls, value: str) -> str:
+    def normalize_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         normalized = value.strip()
         if not normalized:
             raise ValueError("name cannot be blank")
         return normalized
+
+    @field_validator("screen_code")
+    @classmethod
+    def normalize_screen_code(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().upper()
+        prefix, separator, number = normalized.partition("-")
+        if (
+            separator != "-"
+            or len(prefix) != 3
+            or not prefix.isascii()
+            or not prefix.isalpha()
+            or len(number) < 3
+            or not number.isdigit()
+        ):
+            raise ValueError("screen_code must use the format ABC-001")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_changes(self) -> UpdateScreenRequest:
+        if not self.model_fields_set:
+            raise ValueError("at least one screen field must be provided")
+        if "screen_code" in self.model_fields_set and self.screen_code is None:
+            raise ValueError("screen_code cannot be null")
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("name cannot be null")
+        return self
 
 
 class UpdateScreenResponse(BaseModel):
     id: UUID
     screen_code: str
     name: str
+    location: str | None
     status: ScreenStatus
     updated_at: datetime
 
 
 class ScreenResponse(UpdateScreenResponse):
+    created_at: datetime
+    device_model: str | None
+    app_version: str | None
+    connection: ScreenConnectionResponse
     assigned_playlist: PlaylistResponse | None
+    sync_state: ScreenDetailSyncStateResponse | None
+    credential: ScreenCredentialStatusResponse
+    latest_playback: ScreenLatestPlaybackResponse | None
+
+
+class ScreenConnectionResponse(BaseModel):
+    status: str
+    last_seen_at: datetime | None
+    heartbeat_timeout_seconds: int
+
+
+class ScreenDetailSyncStateResponse(BaseModel):
+    desired_revision: int
+    applied_revision: int
+    sync_status: SyncStatus
+    last_sync_started_at: datetime | None
+    last_successful_sync_at: datetime | None
+    last_error: str | None
+
+
+class ScreenCredentialStatusResponse(BaseModel):
+    status: str
+    created_at: datetime | None
+    last_used_at: datetime | None
+    revoked_at: datetime | None
+
+
+class ScreenLatestPlaybackMediaResponse(BaseModel):
+    id: UUID
+    name: str
+    media_type: MediaType
+    mime_type: str
+    checksum: str
+    media_url: str
+
+
+class ScreenLatestPlaybackResponse(BaseModel):
+    event_id: UUID
+    playlist_id: UUID
+    playlist_item_id: UUID
+    media_asset_id: UUID
+    playlist_version: int
+    media_checksum: str
+    played_at: datetime
+    played_complete_at: datetime | None
+    completion_status: str
+    media: ScreenLatestPlaybackMediaResponse | None
 
 
 class ScreenListSyncStateResponse(BaseModel):
@@ -151,6 +238,43 @@ class ReportScreenPlaybackEventsRequest(BaseModel):
 class ReportScreenPlaybackEventsResponse(BaseModel):
     stored_count: int = Field(ge=0)
     duplicate_count: int = Field(ge=0)
+
+
+class ScreenPlaybackLogSummaryResponse(BaseModel):
+    events_today: int
+    completed_events: int
+    incomplete_events: int
+
+
+class ScreenPlaybackLogItemResponse(BaseModel):
+    event_id: UUID
+    playlist_id: UUID
+    playlist_name: str | None
+    playlist_item_id: UUID
+    playlist_version: int
+    media_asset_id: UUID
+    media_name: str | None
+    media_type: MediaType | None
+    media_url: str | None
+    media_checksum_at_play: str
+    current_media_checksum: str | None
+    integrity_status: str
+    played_at: AwareDatetime
+    played_complete_at: AwareDatetime | None
+    duration_seconds: float | None
+    completion_status: str
+    received_at: AwareDatetime
+
+
+class ScreenPlaybackLogsResponse(BaseModel):
+    summary: ScreenPlaybackLogSummaryResponse
+    items: list[ScreenPlaybackLogItemResponse]
+    total_pages: int
+    total_items: int
+    has_next: bool
+    has_prev: bool
+    limit: int
+    page: int
 
 
 class ScreenPlaylistMediaResponse(BaseModel):
