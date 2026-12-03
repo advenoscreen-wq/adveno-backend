@@ -26,6 +26,7 @@ from drivers.routers.screens.dependencies import (
     GetAssignedPlaylist,
     GetScreen,
     GetScreenPlaybackLogs,
+    ListReconnectScreenOptions,
     ListScreens,
     LogoutScreen,
     ProtectedScreenAdminSessionDependency,
@@ -58,6 +59,7 @@ from drivers.schemas.screens import (
     ScreenPlaybackLogsResponse,
     ScreenPlaybackLogSummaryResponse,
     ScreenPlaylistAssignmentResponse,
+    ScreenReconnectOptionResponse,
     ScreenResponse,
     ScreenSyncAcknowledgmentRequest,
     ScreenSyncCheckResponse,
@@ -355,6 +357,44 @@ async def list_screens(
                 ),
             )
             for item in result.items
+        ],
+        total_pages=result.total_pages,
+        total_items=result.total_items,
+        has_next=result.has_next,
+        has_prev=result.has_prev,
+        limit=result.limit,
+        page=result.page,
+    )
+
+
+@router.get(
+    "/reconnect-options",
+    response_model=PaginationResponse[ScreenReconnectOptionResponse],
+    status_code=status.HTTP_200_OK,
+)
+async def list_reconnect_screen_options(
+    current_user: CurrentUser,
+    use_case: ListReconnectScreenOptions,
+    filter_by_name: str | None = Query(default=None, max_length=255),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> PaginationResponse[ScreenReconnectOptionResponse]:
+    result = await use_case(
+        user_id=current_user.id,
+        filter_by_name=filter_by_name,
+        page=page,
+        limit=limit,
+    )
+    return PaginationResponse[ScreenReconnectOptionResponse](
+        items=[
+            ScreenReconnectOptionResponse(
+                id=screen.id,
+                screen_code=screen.screen_code,
+                name=screen.name,
+                location=screen.location,
+                status=screen.status,
+            )
+            for screen in result.items
         ],
         total_pages=result.total_pages,
         total_items=result.total_items,

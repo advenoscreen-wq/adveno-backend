@@ -74,6 +74,17 @@ class ListScreensResult:
 
 
 @dataclass(frozen=True)
+class ListReconnectScreenOptionsResult:
+    items: list[Screen]
+    total_pages: int
+    total_items: int
+    has_next: bool
+    has_prev: bool
+    limit: int
+    page: int
+
+
+@dataclass(frozen=True)
 class ScreenSyncCheckResult:
     need_sync: bool
     desired_revision: int

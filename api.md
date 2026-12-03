@@ -385,6 +385,37 @@ the same revision and five-minute freshness rules as screen details.
 }
 ```
 
+### `GET /api/v1/screens/reconnect-options`
+
+Returns a compact, paginated list of screens owned by the authenticated user
+for selecting a reconnect target. Accepts optional `filter_by_name` (matches
+screen name or code), `page` (default `1`), and `limit` (default `20`, maximum
+`100`). Both `ACTIVE` and `INACTIVE` screens are included. Requires a valid
+Supabase access token.
+
+Each item contains only `id`, `screen_code`, `name`, nullable `location`, and
+`status`:
+
+```json
+{
+  "items": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "screen_code": "IRS-001",
+      "name": "Reception TV",
+      "location": "Lobby",
+      "status": "INACTIVE"
+    }
+  ],
+  "total_pages": 1,
+  "total_items": 1,
+  "has_next": false,
+  "has_prev": false,
+  "limit": 20,
+  "page": 1
+}
+```
+
 ### `PATCH /api/v1/screens/{screen_id}`
 
 Updates the screen's user-managed display name, location, and/or screen code.

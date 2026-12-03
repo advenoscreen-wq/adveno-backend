@@ -161,6 +161,14 @@ class ScreenListItemResponse(UpdateScreenResponse):
     sync_state: ScreenListSyncStateResponse | None
 
 
+class ScreenReconnectOptionResponse(BaseModel):
+    id: UUID
+    screen_code: str
+    name: str
+    location: str | None
+    status: ScreenStatus
+
+
 class AssignPlaylistRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

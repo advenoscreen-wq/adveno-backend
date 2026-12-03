@@ -40,6 +40,9 @@ from application.use_cases.screens.create_screen_admin_session_use_case import (
     CreateScreenAdminSessionUseCase,
 )
 from application.use_cases.screens.get_screen_use_case import GetScreenUseCase
+from application.use_cases.screens.list_reconnect_screen_options_use_case import (
+    ListReconnectScreenOptionsUseCase,
+)
 from application.use_cases.screens.logout_screen_use_case import LogoutScreenUseCase
 from application.use_cases.screens.verify_screen_admin_session_use_case import (
     VerifyScreenAdminSessionUseCase,
@@ -164,6 +167,13 @@ def screen_repo() -> Mock:
     repository.save.side_effect = lambda screen: screen
     repository.update.side_effect = lambda screen: screen
     return repository
+
+
+@pytest.fixture
+def list_reconnect_screen_options_use_case(
+    screen_repo: Mock,
+) -> ListReconnectScreenOptionsUseCase:
+    return ListReconnectScreenOptionsUseCase(screen_repository=screen_repo)
 
 
 @pytest.fixture

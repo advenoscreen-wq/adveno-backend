@@ -45,6 +45,9 @@ from application.use_cases.screens.get_screen_playback_logs_use_case import (
     GetScreenPlaybackLogsUseCase,
 )
 from application.use_cases.screens.get_screen_use_case import GetScreenUseCase
+from application.use_cases.screens.list_reconnect_screen_options_use_case import (
+    ListReconnectScreenOptionsUseCase,
+)
 from application.use_cases.screens.list_screens_use_case import ListScreensUseCase
 from application.use_cases.screens.logout_screen_use_case import LogoutScreenUseCase
 from application.use_cases.screens.report_screen_playback_events_use_case import (
@@ -401,6 +404,18 @@ def get_list_screens_use_case(
 
 
 ListScreens = Annotated[ListScreensUseCase, Depends(get_list_screens_use_case)]
+
+
+def get_list_reconnect_screen_options_use_case(
+    screen_repository: ScreenRepositoryDependency,
+) -> ListReconnectScreenOptionsUseCase:
+    return ListReconnectScreenOptionsUseCase(screen_repository=screen_repository)
+
+
+ListReconnectScreenOptions = Annotated[
+    ListReconnectScreenOptionsUseCase,
+    Depends(get_list_reconnect_screen_options_use_case),
+]
 
 
 def get_get_screen_use_case(
