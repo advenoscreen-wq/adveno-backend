@@ -132,7 +132,7 @@ async def test_assigned_playlist_rejects_invalid_screen_credential(
     assert response.json()["error"]["code"] == "SCREEN_NOT_FOUND"
 
 
-async def test_assigned_playlist_requires_active_screen(
+async def test_valid_screen_activity_reactivates_inactive_screen(
     client: httpx.AsyncClient,
     integration_session: AsyncSession,
 ) -> None:
@@ -153,5 +153,10 @@ async def test_assigned_playlist_requires_active_screen(
         headers={"Authorization": f"Bearer {raw_credential}"},
     )
 
-    assert response.status_code == 401
+    assert response.status_code == 200
+    assert response.json()["playlist"] is None
+    integration_session.expire_all()
+    persisted_screen = await SqlAlchemyScreenRepository(integration_session).get_by_id(screen.id)
+    assert persisted_screen is not None
+    assert persisted_screen.is_active
     assert response.json()["error"]["code"] == "SCREEN_DISCONNECTED"

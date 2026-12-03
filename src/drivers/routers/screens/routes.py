@@ -14,6 +14,7 @@ from application.use_cases.screens.commands import (
     ReportScreenPlaybackEventsCommand,
     VerifyScreenAdminSessionCommand,
 )
+from domain.value_object import SyncDisplayStatus
 from drivers.routers.dependencies import CurrentUser
 from drivers.routers.screens.dependencies import (
     AcknowledgeScreenSync,
@@ -95,6 +96,7 @@ async def get_screen_playback_logs(
             limit=limit,
         )
     )
+    print(result.items)
     return ScreenPlaybackLogsResponse(
         summary=ScreenPlaybackLogSummaryResponse(
             events_today=result.summary.events_today,
@@ -343,6 +345,7 @@ async def list_screens(
                     ScreenListSyncStateResponse(
                         desired_revision=item.sync_state.desired_revision,
                         applied_revision=item.sync_state.applied_revision,
+                        display_status=item.sync_display_status or SyncDisplayStatus.SYNC_REQUIRED,
                         sync_status=item.sync_state.sync_status,
                         last_successful_sync_at=item.sync_state.last_successful_sync_at,
                         last_error=item.sync_state.last_error,
@@ -395,6 +398,7 @@ async def get_screen(
             ScreenDetailSyncStateResponse(
                 desired_revision=result.sync_state.desired_revision,
                 applied_revision=result.sync_state.applied_revision,
+                display_status=result.sync_display_status or SyncDisplayStatus.SYNC_REQUIRED,
                 sync_status=result.sync_state.sync_status,
                 last_sync_started_at=result.sync_state.last_sync_started_at,
                 last_successful_sync_at=result.sync_state.last_successful_sync_at,

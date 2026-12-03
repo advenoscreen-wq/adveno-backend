@@ -1,6 +1,6 @@
 """Tests for screen detail aggregation."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -95,6 +95,42 @@ async def test_get_screen_reports_optional_related_data_as_missing(
     assert result.sync_state is None
     assert result.credential is None
     assert result.latest_playback is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("desired_revision", "applied_revision", "status", "started_at", "expected"),
+    [
+        (4, 4, SyncStatus.FAILED, None, "SYNCED"),
+        (5, 4, SyncStatus.SYNCING, datetime.now(UTC) - timedelta(minutes=4), "SYNCING"),
+        (5, 4, SyncStatus.SYNCING, datetime.now(UTC) - timedelta(minutes=6), "SYNC_REQUIRED"),
+        (5, 4, SyncStatus.SYNCING, None, "SYNC_REQUIRED"),
+        (5, 4, SyncStatus.PENDING, None, "SYNC_REQUIRED"),
+        (5, 4, SyncStatus.FAILED, None, "SYNC_REQUIRED"),
+    ],
+)
+async def test_get_screen_derives_sync_display_status(
+    get_screen_use_case: GetScreenUseCase,
+    screen_repo: Mock,
+    desired_revision: int,
+    applied_revision: int,
+    status: SyncStatus,
+    started_at: datetime | None,
+    expected: str,
+) -> None:
+    screen = Screen(user_id=uuid4(), name="Sync status TV")
+    sync_state = ScreenSyncState(
+        screen_id=screen.id,
+        desired_revision=desired_revision,
+        applied_revision=applied_revision,
+        sync_status=status,
+        last_sync_started_at=started_at,
+    )
+    screen_repo.get_detail_by_id.return_value = (screen, None, sync_state, None, None, None)
+
+    result = await get_screen_use_case(screen_id=screen.id, user_id=screen.user_id)
+
+    assert result.sync_display_status == expected
 
 
 @pytest.mark.asyncio

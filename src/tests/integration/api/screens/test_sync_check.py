@@ -139,20 +139,15 @@ async def test_sync_check_rejects_invalid_or_missing_device_credential(
 
 
 @pytest.mark.parametrize(
-    ("screen_status", "revoked", "expected_code"),
-    [
-        (ScreenStatus.ACTIVE, True, "SCREEN_DISCONNECTED"),
-        (ScreenStatus.INACTIVE, False, "SCREEN_DISCONNECTED"),
-    ],
+    "screen_status",
+    [ScreenStatus.ACTIVE, ScreenStatus.INACTIVE],
 )
-async def test_sync_check_requires_screen_to_be_connected(
+async def test_sync_check_rejects_revoked_credential(
     client: httpx.AsyncClient,
     integration_session: AsyncSession,
     screen_status: ScreenStatus,
-    revoked: bool,
-    expected_code: str,
 ) -> None:
-    raw_credential = f"device-{screen_status}-{revoked}"
+    raw_credential = f"device-{screen_status}-revoked"
     screen = await SqlAlchemyScreenRepository(integration_session).save(
         Screen(user_id=USER_ID, name="Disconnected TV", status=screen_status)
     )
@@ -160,8 +155,7 @@ async def test_sync_check_requires_screen_to_be_connected(
         screen_id=screen.id,
         credential_hash=hashlib.sha256(raw_credential.encode()).hexdigest(),
     )
-    if revoked:
-        credential.revoke()
+    credential.revoke()
     await SqlAlchemyScreenCredentialRepository(integration_session).save(credential)
     await integration_session.commit()
 
@@ -171,4 +165,38 @@ async def test_sync_check_requires_screen_to_be_connected(
     )
 
     assert response.status_code == 401
-    assert response.json()["error"]["code"] == expected_code
+    assert response.json()["error"]["code"] == "SCREEN_DISCONNECTED"
+
+
+async def test_sync_check_reactivates_inactive_screen_with_valid_credential(
+    client: httpx.AsyncClient,
+    integration_session: AsyncSession,
+) -> None:
+    raw_credential = "inactive-screen-valid-device"
+    screen_repository = SqlAlchemyScreenRepository(integration_session)
+    screen = await screen_repository.save(
+        Screen(user_id=USER_ID, name="Disconnected TV", status=ScreenStatus.INACTIVE)
+    )
+    await SqlAlchemyScreenCredentialRepository(integration_session).save(
+        ScreenCredential(
+            screen_id=screen.id,
+            credential_hash=hashlib.sha256(raw_credential.encode()).hexdigest(),
+        )
+    )
+    await SqlAlchemyScreenSyncStateRepository(integration_session).save(
+        ScreenSyncState(screen_id=screen.id, desired_revision=1, applied_revision=0)
+    )
+    await integration_session.commit()
+
+    response = await client.post(
+        "/api/v1/screens/sync-check",
+        headers={"Authorization": f"Bearer {raw_credential}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"need_sync": True, "desired_revision": 1}
+    integration_session.expire_all()
+    updated_screen = await screen_repository.get_by_id(screen.id)
+    assert updated_screen is not None
+    assert updated_screen.status is ScreenStatus.ACTIVE
+    assert updated_screen.last_seen_at is not None

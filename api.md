@@ -358,6 +358,8 @@ heartbeat and successful-sync timestamps, the assigned playlist summary
 requests per row. Optional `filter_by_status` accepts `active`, `inactive`, or
 `sync_error`; the last value matches screens whose synchronization state is
 `FAILED`. Status filtering is case-insensitive and applies before pagination.
+Each item's sync state also includes the derived `display_status`, following
+the same revision and five-minute freshness rules as screen details.
 
 **Response `200` item example:**
 
@@ -375,6 +377,7 @@ requests per row. Optional `filter_by_status` accepts `active`, `inactive`, or
   "sync_state": {
     "desired_revision": 84,
     "applied_revision": 84,
+    "display_status": "SYNCED",
     "sync_status": "SYNCED",
     "last_successful_sync_at": "2026-12-01T12:18:00Z",
     "last_error": null
@@ -458,18 +461,21 @@ the referenced playlist or media has since been deleted.
 
 ### `POST /api/v1/screens/{screen_id}/disconnect`
 
-Revokes the screen's active TV credential and preserves its screen record,
-playlist assignment, and history. Returns `204 NO CONTENT`; disconnecting an
-already disconnected screen is idempotent.
+Revokes the screen's active TV credential, marks its persisted status
+`INACTIVE`, and preserves its screen record, playlist assignment, and history.
+Returns `204 NO CONTENT`; disconnecting an already disconnected screen is
+idempotent.
 
 ### `POST /api/v1/screens/logout`
 
 The screen authenticates with its own credential in the `Authorization:
-Bearer <screen-credential>` header. The endpoint revokes that credential and
-returns `204 NO CONTENT`; it preserves the screen and related data. The TV
-should clear its local credential after success. Invalid credentials return
-`401 INVALID_SCREEN_CREDENTIAL` or `404 SCREEN_NOT_FOUND`; revoked credentials
-and inactive screens return `401 SCREEN_DISCONNECTED`.
+Bearer <screen-credential>` header. The endpoint revokes that credential,
+marks the screen `INACTIVE`, and returns `204 NO CONTENT`; it preserves the
+screen and related data. The TV should clear its local credential after
+success. Invalid credentials return `401 INVALID_SCREEN_CREDENTIAL` or `404
+SCREEN_NOT_FOUND`; revoked credentials return `401 SCREEN_DISCONNECTED`.
+Successful TV authentication with a valid, unrevoked credential records a
+heartbeat and sets the screen `ACTIVE`, including after it was inactive.
 
 ### `DELETE /api/v1/screens/{screen_id}`
 
@@ -487,6 +493,12 @@ exists. `connection.status` is `ONLINE`, `OFFLINE`, or `INACTIVE`; online status
 uses the configured heartbeat timeout. Credential status is `ACTIVE`,
 `REVOKED`, or `NEVER_ISSUED`. A playback record with no completion time is
 reported as `INCOMPLETE`; that does not mean playback is currently active.
+`sync_state.display_status` is derived without writing to the database:
+`SYNCED` when desired and applied revisions match; `SYNCING` when revisions
+differ, stored `sync_status` is `SYNCING`, and `last_sync_started_at` is within
+the previous five minutes; otherwise `SYNC_REQUIRED`. The persisted
+`sync_status` and `last_error` remain available for diagnostics. A stale
+`SYNCING` status therefore appears as `SYNC_REQUIRED` after five minutes.
 
 **Response `200`:**
 
@@ -509,6 +521,7 @@ reported as `INCOMPLETE`; that does not mean playback is currently active.
   "sync_state": {
     "desired_revision": 84,
     "applied_revision": 84,
+    "display_status": "SYNCED",
     "sync_status": "SYNCED",
     "last_sync_started_at": "2026-12-01T12:18:00Z",
     "last_successful_sync_at": "2026-12-01T12:18:00Z",
@@ -638,14 +651,15 @@ returns `403 USER_ACCESS_DENIED`.
 Starts pairing for a pending session. Requires a valid Supabase access token in the
 `Authorization` header and the scanned QR token in `X-Pairing-Token`. For
 `NEW_SCREEN`, send an empty JSON object. For `RECONNECT_EXISTING`, send the ID
-of an active screen owned by the authenticated user:
+of a screen owned by the authenticated user (including an inactive screen):
 
 ```json
 {"screen_id": "uuid"}
 ```
 
 Approval changes the session to `CONNECTING`. Reconnect associates the session
-with the existing screen, preserves its data, and revokes its active credential.
+with the existing screen, preserves its data, revokes its active credential,
+and marks the screen `INACTIVE` until the replacement credential is issued.
 The TV completes pairing by creating a new screen (`NEW_SCREEN`) or requesting
 a credential (`RECONNECT_EXISTING`). Those operations set `PAIRED` and `paired_at`.
 Expired sessions return `410 PAIRING_SESSION_EXPIRED`; sessions that are no
@@ -703,8 +717,9 @@ again for a completed session rotates the credential again.
 Device endpoints require the TV credential in
 `Authorization: Bearer <screen-credential>`. A missing or malformed credential
 returns `401 INVALID_SCREEN_CREDENTIAL`; a credential with no screen returns
-`404 SCREEN_NOT_FOUND`; a revoked credential or inactive screen returns
-`401 SCREEN_DISCONNECTED`.
+`404 SCREEN_NOT_FOUND`; a revoked credential returns `401
+SCREEN_DISCONNECTED`. A valid unrevoked credential reactivates an inactive
+screen and records its heartbeat.
 
 ### `POST /api/v1/screens/credential/verify`
 
@@ -718,8 +733,8 @@ body. On success, also records the heartbeat and credential use time.
 {"valid": true}
 ```
 
-Unknown credentials return `404 SCREEN_NOT_FOUND`. Revoked credentials or
-inactive screens return `401 SCREEN_DISCONNECTED`; missing or malformed
+Unknown credentials return `404 SCREEN_NOT_FOUND`. Revoked credentials return
+`401 SCREEN_DISCONNECTED`; missing or malformed
 credentials return `401 INVALID_SCREEN_CREDENTIAL`.
 
 ### `POST /api/v1/screens/sync-check`

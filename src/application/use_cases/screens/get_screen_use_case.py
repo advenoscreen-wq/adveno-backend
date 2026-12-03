@@ -5,6 +5,7 @@ from uuid import UUID
 
 from application.exceptions.screen import ScreenNotFoundError
 from application.use_cases.screens.results import GetScreenResult, LatestScreenPlaybackResult
+from application.use_cases.screens.sync_display_status import get_sync_display_status
 from ports.repositories.playlist_repository import PlaylistRepository
 from ports.repositories.screen_repository import ScreenRepository
 from ports.services.storage_service import StorageService
@@ -45,6 +46,7 @@ class GetScreenUseCase:
             connection_status = "OFFLINE"
         else:
             connection_status = "ONLINE"
+        sync_display_status = get_sync_display_status(sync_state, now=now)
         latest_playback = None
         if playback_event is not None:
             latest_playback = LatestScreenPlaybackResult(
@@ -65,6 +67,7 @@ class GetScreenUseCase:
             connection_status=connection_status,
             heartbeat_timeout_seconds=self._heartbeat_timeout_seconds,
             sync_state=sync_state,
+            sync_display_status=sync_display_status,
             credential=credential,
             latest_playback=latest_playback,
         )

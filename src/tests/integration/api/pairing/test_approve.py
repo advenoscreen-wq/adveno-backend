@@ -159,6 +159,7 @@ async def test_reconnect_approval_requires_owned_screen_and_preserves_it(
     assert persisted_screen.user_id == USER_ID
     assert persisted_screen.screen_code == original_code
     assert persisted_screen.name == "Lobby"
+    assert persisted_screen.status == "INACTIVE"
     persisted_old_credential = await integration_session.get(
         ScreenCredentialModel,
         original_credential.id,
@@ -182,8 +183,11 @@ async def test_reconnect_approval_requires_owned_screen_and_preserves_it(
     )
     assert issued.status_code == 200
     await integration_session.refresh(persisted_session)
+    await integration_session.refresh(persisted_screen)
     assert persisted_session.status == PairingSessionStatus.PAIRED.value
     assert persisted_session.paired_at is not None
+    assert persisted_screen.status == "ACTIVE"
+    assert persisted_screen.last_seen_at is not None
     status_response = await pairing_client.get(
         f"/api/v1/pairing/sessions/{session_id}",
         headers={"X-Pairing-Token": pairing_token},

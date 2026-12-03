@@ -61,7 +61,9 @@ async def test_logout_revokes_credential_and_keeps_screen(
     assert response.status_code == 204
     assert response.content == b""
     integration_session.expire_all()
-    assert await screen_repository.get_by_id(screen.id) is not None
+    persisted_screen = await screen_repository.get_by_id(screen.id)
+    assert persisted_screen is not None
+    assert not persisted_screen.is_active
     revoked = await credential_repository.get_by_id(device_credential.id)
     assert revoked is not None and revoked.revoked_at is not None
 

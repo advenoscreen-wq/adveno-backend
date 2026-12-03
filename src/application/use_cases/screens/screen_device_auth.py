@@ -38,12 +38,14 @@ async def authenticate_screen_device_with_credential(
     screen = await screen_repository.get_by_id(device_credential.screen_id)
     if screen is None:
         raise ScreenDeviceNotFoundError()
-    if device_credential.revoked_at is not None or not screen.is_active:
+    if device_credential.revoked_at is not None:
         raise ScreenDisconnectedError()
     if not device_credential.is_valid():
         raise InvalidScreenCredentialError()
 
     device_credential.mark_as_used()
+    if not screen.is_active:
+        screen.activate()
     screen.record_heartbeat()
     if persist_credential:
         await credential_repository.update(device_credential)

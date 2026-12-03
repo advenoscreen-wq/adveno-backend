@@ -337,7 +337,7 @@ async def test_pairing_edge_cases_reject_invalid_auth_tokens_and_expired_session
     assert await integration_session.scalar(select(func.count()).select_from(ScreenModel)) == 0
 
 
-async def test_reconnect_approval_rejects_missing_unknown_and_inactive_screens(
+async def test_reconnect_approval_rejects_unknown_but_accepts_inactive_screens(
     pairing_client: httpx.AsyncClient,
     integration_session: AsyncSession,
 ) -> None:
@@ -381,11 +381,30 @@ async def test_reconnect_approval_rejects_missing_unknown_and_inactive_screens(
         headers=headers,
         json={"screen_id": str(inactive_screen.id)},
     )
-    assert inactive_screen_response.status_code == 409
-    assert inactive_screen_response.json()["error"]["code"] == "SCREEN_NOT_ELIGIBLE"
+    assert inactive_screen_response.status_code == 200
+    assert inactive_screen_response.json()["status"] == PairingSessionStatus.CONNECTING.value
+    integration_session.expire_all()
+    persisted_screen = await SqlAlchemyScreenRepository(integration_session).get_by_id(
+        inactive_screen.id
+    )
+    assert persisted_screen is not None
+    assert not persisted_screen.is_active
 
-    still_pending = await pairing_client.get(
+    credential_response = await pairing_client.post(
+        f"{PAIRING_SESSIONS_URL}/{created.json()['session_id']}/credential",
+        headers={"X-Pairing-Token": headers["X-Pairing-Token"]},
+    )
+    assert credential_response.status_code == 200
+    integration_session.expire_all()
+    persisted_screen = await SqlAlchemyScreenRepository(integration_session).get_by_id(
+        inactive_screen.id
+    )
+    assert persisted_screen is not None
+    assert persisted_screen.is_active
+    assert persisted_screen.last_seen_at is not None
+
+    paired_status = await pairing_client.get(
         f"{PAIRING_SESSIONS_URL}/{created.json()['session_id']}",
         headers={"X-Pairing-Token": headers["X-Pairing-Token"]},
     )
-    assert still_pending.json() == {"status": PairingSessionStatus.PENDING.value}
+    assert paired_status.json() == {"status": PairingSessionStatus.PAIRED.value}

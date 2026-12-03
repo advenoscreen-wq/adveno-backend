@@ -47,13 +47,41 @@ async def test_authentication_reports_missing_screen_for_known_credential() -> N
 
 
 @pytest.mark.asyncio
-async def test_authentication_reports_disconnected_for_inactive_screen() -> None:
+async def test_valid_screen_credential_reactivates_inactive_screen() -> None:
     screen = Screen(user_id=uuid4(), name="Inactive TV", status=ScreenStatus.INACTIVE)
     credential = ScreenCredential(screen_id=screen.id, credential_hash="stored-hash")
     screen_repository = Mock(spec=ScreenRepository)
     screen_repository.get_by_id = AsyncMock(return_value=screen)
     credential_repository = Mock(spec=ScreenCredentialRepository)
     credential_repository.get_by_hash = AsyncMock(return_value=credential)
+
+    result = await authenticate_screen_device(
+        credential="known-token",
+        screen_repository=screen_repository,
+        credential_repository=credential_repository,
+    )
+
+    assert result is screen
+    assert screen.is_active
+    assert screen.last_seen_at is not None
+    screen_repository.update.assert_awaited_once_with(screen)
+    credential_repository.update.assert_awaited_once_with(credential)
+
+
+@pytest.mark.asyncio
+async def test_revoked_credential_cannot_reactivate_inactive_screen() -> None:
+    screen = Screen(user_id=uuid4(), name="Inactive TV", status=ScreenStatus.INACTIVE)
+    credential = ScreenCredential(
+        screen_id=screen.id,
+        credential_hash="stored-hash",
+        revoked_at=screen.updated_at,
+    )
+    screen_repository = Mock(spec=ScreenRepository)
+    screen_repository.get_by_id = AsyncMock(return_value=screen)
+    screen_repository.update = AsyncMock()
+    credential_repository = Mock(spec=ScreenCredentialRepository)
+    credential_repository.get_by_hash = AsyncMock(return_value=credential)
+    credential_repository.update = AsyncMock()
 
     with pytest.raises(ScreenDisconnectedError):
         await authenticate_screen_device(
@@ -62,5 +90,5 @@ async def test_authentication_reports_disconnected_for_inactive_screen() -> None
             credential_repository=credential_repository,
         )
 
+    assert not screen.is_active
     screen_repository.update.assert_not_awaited()
-    credential_repository.update.assert_not_awaited()

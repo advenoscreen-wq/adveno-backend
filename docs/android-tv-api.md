@@ -66,7 +66,9 @@ Authorization: Bearer <screen-credential>
 The server hashes the submitted credential with SHA-256 and looks up the hash.
 PostgreSQL stores the hash, not the raw credential. Credentials have no
 time-based expiration in the current domain model; disconnect/reconnect revokes
-them. A valid request must also belong to an active screen.
+them. A successful request with a valid, unrevoked credential records a
+heartbeat and sets the screen status to `ACTIVE`, including after an inactive
+period.
 
 Device-authentication outcomes:
 
@@ -74,7 +76,7 @@ Device-authentication outcomes:
 | --- | ---: | --- |
 | Missing/malformed Bearer credential | 401 | `INVALID_SCREEN_CREDENTIAL` |
 | No screen credential matches the supplied token | 404 | `SCREEN_NOT_FOUND` |
-| Credential was revoked or screen is `INACTIVE` | 401 | `SCREEN_DISCONNECTED` |
+| Credential was revoked | 401 | `SCREEN_DISCONNECTED` |
 
 ### Protected TV settings session
 
@@ -152,10 +154,11 @@ can vary with the invalid field.
 | --- | --- | --- |
 | `PairingType` | `NEW_SCREEN`, `RECONNECT_EXISTING` | Required in session creation. For reconnect, the existing screen is selected later by the authenticated approver. |
 | `PairingSessionStatus` | `PENDING`, `CONNECTING`, `PAIRED`, `EXPIRED` | Lifecycle returned by pairing status/verification/approval. |
-| `ScreenStatus` | `ACTIVE`, `INACTIVE` | Management status. Device authentication rejects inactive screens. |
+| `ScreenStatus` | `ACTIVE`, `INACTIVE` | Persisted device lifecycle status. Disconnect/logout and reconnect approval set `INACTIVE`; valid TV authentication or replacement credential issuance sets `ACTIVE`. |
 | `MediaType` | `IMAGE`, `VIDEO` | Media type in assigned playlist media metadata. |
 | `MediaStatus` | `ACTIVE`, `DELETED` | Media lifecycle value included in assigned playlist media metadata. |
-| `SyncStatus` | `PENDING`, `SYNCING`, `SYNCED`, `FAILED` | Internal sync-state enum. It is not returned by TV routes. |
+| `SyncStatus` | `PENDING`, `SYNCING`, `SYNCED`, `FAILED` | Persisted synchronization status, included as `sync_state.sync_status` in management screen details; not returned by TV routes. |
+| `SyncDisplayStatus` | `SYNC_REQUIRED`, `SYNCING`, `SYNCED` | Derived status in management `GET /api/v1/screens/{screen_id}`. A stale `SYNCING` older than 5 minutes displays as `SYNC_REQUIRED`. |
 
 `UserRole` (`ADMIN`, `USER`) is an app-user role, not a TV/device credential
 type and is not included in the TV responses documented below.
@@ -171,7 +174,7 @@ hashes.
 | Entity | Fields (domain types) | Role and TV/API relevance |
 | --- | --- | --- |
 | `User` | `id: UUID`; `role: UserRole = USER`; `is_active: bool = true`; `created_at`, `updated_at: datetime` | Application account used as the screen owner and for management authorization. It is not a TV login credential. |
-| `Screen` | `id: UUID`; `user_id: UUID`; `screen_code: str`; `name: str`; `device_model`, `app_version: str | None`; `status: ScreenStatus = ACTIVE`; `last_seen_at`, `last_successful_sync_at: datetime | None`; `created_at`, `updated_at: datetime` | Registered TV. The backend generates a readable `screen_code`. Device authentication requires an active screen. Heartbeat/sync-check updates `last_seen_at`. |
+| `Screen` | `id: UUID`; `user_id: UUID`; `screen_code: str`; `name: str`; `device_model`, `app_version: str | None`; `status: ScreenStatus = ACTIVE`; `last_seen_at`, `last_successful_sync_at: datetime | None`; `created_at`, `updated_at: datetime` | Registered TV. The backend generates a readable `screen_code`. New screens start active. Valid unrevoked device authentication sets the screen active and updates `last_seen_at`; disconnect/logout and reconnect approval set it inactive. |
 | `ScreenCredential` | `id: UUID`; `screen_id: UUID`; `credential_hash: str`; `created_at: datetime`; `last_used_at`, `revoked_at: datetime | None` | Device-auth record. Only the hash is persisted; the raw credential is returned by pairing creation/issuance responses. Revocation preserves credential history. |
 | `ScreenPairingSession` | `id: UUID`; `token_hash: str`; `expires_at`, `created_at: datetime`; `pairing_type: PairingType | None`; `screen_id`, `approved_by_user_id: UUID | None`; `status: PairingSessionStatus = PENDING`; `paired_at: datetime | None` | Temporary pairing state. The raw pairing token is returned once; only its hash is stored. Approval records the owning app user in `approved_by_user_id`; the TV uses the pairing token and session ID for new-screen registration. Reconnect selects an existing screen at approval. |
 | `ScreenSyncState` | `id: UUID`; `screen_id: UUID`; `desired_revision: int = 0`; `applied_revision: int = 0`; `sync_status: SyncStatus = PENDING`; `last_sync_started_at`, `last_successful_sync_at: datetime | None`; `last_error: str | None`; `updated_at: datetime` | Per-screen synchronization bookkeeping. `sync-check` exposes `need_sync` and `desired_revision`; the acknowledgment route updates the applied revision. |
@@ -466,10 +469,10 @@ Response schema: `ScreenCredentialVerificationResponse`.
 ```
 
 Call this when the TV app starts and finds a locally stored credential. A
-successful response means the credential belongs to an active screen and may
-be used for TV requests. The request also updates `last_seen_at` and
-`credential.last_used_at`. Unknown credentials return `404 SCREEN_NOT_FOUND`;
-revoked credentials and inactive screens return `401 SCREEN_DISCONNECTED`.
+successful response means the credential is valid and may be used for TV
+requests. The request also updates `last_seen_at`, `credential.last_used_at`,
+and sets the persisted screen status to `ACTIVE`. Unknown credentials return
+`404 SCREEN_NOT_FOUND`; revoked credentials return `401 SCREEN_DISCONNECTED`.
 Missing or malformed Bearer credentials return `401 INVALID_SCREEN_CREDENTIAL`.
 
 ### 9. Fetch assigned playlist and media metadata
@@ -636,8 +639,8 @@ or oversized batch.
 **Success:** `204 No Content`
 
 The endpoint revokes the credential used for the request by setting its
-`revoked_at` and revokes the temporary admin session. Both records are retained
-for history. It does not delete
+`revoked_at`, marks the screen `INACTIVE`, and revokes the temporary admin
+session. The screen and both records are retained for history. It does not delete
 the screen, playlist assignment, or synchronization state. After a successful
 response, the TV clears the credential locally and returns to pairing. The
 revoked credential cannot authenticate later requests. Errors include
@@ -699,16 +702,20 @@ credential.
 
 | Method/path | Purpose | Body/response summary |
 | --- | --- | --- |
-| `GET /api/v1/screens/{screen_id}` | Read owned screen management details | Returns screen identity, device/app details, created time, heartbeat-derived connection status, assigned playlist, sync revisions/status/error, credential status (never the hash), and the latest recorded playback event with media metadata/public URL when available; `404 SCREEN_NOT_FOUND` for missing or unowned screen. |
+| `GET /api/v1/screens/{screen_id}` | Read owned screen management details | Returns screen identity, device/app details, created time, heartbeat-derived connection status, assigned playlist, sync revisions/status/error and derived `sync_state.display_status` (`SYNCED`, fresh `SYNCING` up to 5 minutes, otherwise `SYNC_REQUIRED`), credential status (never the hash), and latest playback details; `404 SCREEN_NOT_FOUND` for missing or unowned screen. |
 | `PATCH /api/v1/screens/{screen_id}` | Edit managed screen details | Dashboard-only; optional `name`, `location`, `screen_code`; screen code format `ABC-001` or wider. |
-| `GET /api/v1/screens` | List owned screens | Query `filter_by_name` searches name or screen code (optional, max 255), `filter_by_status` accepts `active`, `inactive`, or `sync_error`, `page` (default 1, >=1), `limit` (default 20, 1–100). Paginated items include screen identity/status, device model/version, heartbeat, assigned playlist summary or `null`, and sync revisions/status/error or `null`. |
+| `GET /api/v1/screens` | List owned screens | Query `filter_by_name` searches name or screen code (optional, max 255), `filter_by_status` accepts `active`, `inactive`, or `sync_error`, `page` (default 1, >=1), `limit` (default 20, 1–100). Paginated items include screen identity/status, device model/version, heartbeat, assigned playlist summary or `null`, and sync revisions, derived `display_status`, stored status/error or `null`. |
 | `PUT /api/v1/screens/{screen_id}/playlist` | Assign/replace playlist | Body `{"playlist_id":"<uuid>"}`; returns assignment ID, screen/playlist IDs, and `assigned_at`. Same assignment is idempotent. |
 | `DELETE /api/v1/screens/{screen_id}/playlist` | Remove assignment | Empty body; `204`; idempotent when already unassigned. |
-| `POST /api/v1/screens/{screen_id}/disconnect` | Revoke active device credential | Empty body; `204`; idempotent when already disconnected. Screen data is kept. |
+| `POST /api/v1/screens/{screen_id}/disconnect` | Revoke active device credential and set screen `INACTIVE` | Empty body; `204`; idempotent when already disconnected. Screen data is kept. |
 | `DELETE /api/v1/screens/{screen_id}` | Delete owned screen | Empty body; `204`; dependent credentials, sync state, and assignments cascade/delete. |
 
 These operations are not callable with the screen credential. The disconnect
-route is the supported management-side logout/deauthorization operation.
+route is the supported management-side logout/deauthorization operation. A
+reconnect approval also sets the existing screen `INACTIVE` while the old
+credential is revoked; issuing the replacement credential sets it `ACTIVE`
+and records a fresh heartbeat. A new screen is created `ACTIVE` with its first
+heartbeat.
 
 ## Related app authentication routes
 

@@ -13,6 +13,7 @@ from domain import (
     ScreenCredential,
     ScreenPlaybackEvent,
     ScreenSyncState,
+    SyncDisplayStatus,
 )
 
 
@@ -41,6 +42,7 @@ class GetScreenResult:
     connection_status: str
     heartbeat_timeout_seconds: int
     sync_state: ScreenSyncState | None
+    sync_display_status: SyncDisplayStatus | None
     credential: ScreenCredential | None
     latest_playback: "LatestScreenPlaybackResult | None"
 
@@ -57,6 +59,7 @@ class ScreenListItem:
     screen: Screen
     assigned_playlist: Playlist | None
     sync_state: ScreenSyncState | None
+    sync_display_status: SyncDisplayStatus | None
 
 
 @dataclass(frozen=True)

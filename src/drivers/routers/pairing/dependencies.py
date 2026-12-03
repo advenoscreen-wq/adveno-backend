@@ -130,6 +130,7 @@ def get_create_paired_screen_use_case(
 
 def get_issue_paired_screen_credential_use_case(
     pairing_session_repository: ScreenPairingSessionRepositoryDependency,
+    screen_repository: ScreenRepositoryDependency,
     credential_repository: Annotated[
         ScreenCredentialRepository, Depends(get_screen_credential_repository)
     ],
@@ -144,6 +145,7 @@ def get_issue_paired_screen_credential_use_case(
     """Build the paired screen credential rotation use case."""
     return IssuePairedScreenCredentialUseCase(
         pairing_session_repository=pairing_session_repository,
+        screen_repository=screen_repository,
         screen_credential_repository=credential_repository,
         screen_sync_state_repository=sync_state_repository,
         screen_admin_session_repository=admin_session_repository,

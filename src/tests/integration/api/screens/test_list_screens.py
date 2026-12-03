@@ -112,6 +112,7 @@ async def test_list_screens_includes_assignment_and_sync_card_data(
     }
     assert item["sync_state"]["desired_revision"] == 84
     assert item["sync_state"]["applied_revision"] == 84
+    assert item["sync_state"]["display_status"] == "SYNCED"
     assert item["sync_state"]["sync_status"] == "SYNCED"
 
 

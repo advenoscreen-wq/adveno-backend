@@ -4,7 +4,6 @@ import hashlib
 
 from application.exceptions.pairing import (
     PairingApprovalValidationError,
-    PairingScreenNotEligibleError,
     PairingScreenNotFoundError,
     PairingSessionAlreadyCompletedError,
     PairingSessionExpiredError,
@@ -122,9 +121,6 @@ class ApproveScreenPairingSessionUseCase:
         if screen is None:
             raise PairingScreenNotFoundError()
 
-        if not screen.is_active:
-            raise PairingScreenNotEligibleError()
-
         session.mark_as_connecting(
             screen_id=screen.id,
             approved_by_user_id=command.user_id,
@@ -139,3 +135,5 @@ class ApproveScreenPairingSessionUseCase:
         if active_credential is not None:
             active_credential.revoke()
             await self._screen_credential_repository.update(active_credential)
+        screen.deactivate()
+        await self._screen_repository.update(screen)

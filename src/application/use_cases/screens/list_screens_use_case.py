@@ -1,9 +1,11 @@
 """List a user's screens with pagination."""
 
+from datetime import UTC, datetime
 from math import ceil
 from uuid import UUID
 
 from application.use_cases.screens.results import ListScreensResult, ScreenListItem
+from application.use_cases.screens.sync_display_status import get_sync_display_status
 from ports.repositories.screen_repository import ScreenRepository
 
 
@@ -36,8 +38,14 @@ class ListScreensUseCase:
             offset=(page - 1) * limit,
             limit=limit,
         )
+        now = datetime.now(UTC)
         items = [
-            ScreenListItem(screen=screen, assigned_playlist=playlist, sync_state=sync_state)
+            ScreenListItem(
+                screen=screen,
+                assigned_playlist=playlist,
+                sync_state=sync_state,
+                sync_display_status=get_sync_display_status(sync_state, now=now),
+            )
             for screen, playlist, sync_state in rows
         ]
         return ListScreensResult(

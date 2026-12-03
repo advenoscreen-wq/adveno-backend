@@ -15,6 +15,7 @@ from domain import Screen, ScreenAdminSession, ScreenCredential
 @pytest.mark.asyncio
 async def test_logout_revokes_authenticated_credential_and_admin_session(
     logout_screen_use_case: LogoutScreenUseCase,
+    screen_repo: Mock,
     screen_credential_repo: Mock,
     screen_admin_session_repo: Mock,
 ) -> None:
@@ -43,5 +44,7 @@ async def test_logout_revokes_authenticated_credential_and_admin_session(
 
     assert credential.revoked_at is not None
     assert admin_session.revoked_at is not None
+    assert not screen.is_active
+    screen_repo.update.assert_awaited_once_with(screen)
     screen_credential_repo.update.assert_awaited_once_with(credential)
     screen_admin_session_repo.update.assert_awaited_once_with(admin_session)

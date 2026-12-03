@@ -346,12 +346,14 @@ def get_screen_pairing_session_status_use_case(
 @pytest.fixture
 def issue_paired_screen_credential_use_case(
     pairing_session_repo: Mock,
+    screen_repo: Mock,
     screen_credential_repo: Mock,
     screen_sync_state_repo: Mock,
     screen_admin_session_repo: Mock,
 ) -> IssuePairedScreenCredentialUseCase:
     return IssuePairedScreenCredentialUseCase(
         pairing_session_repository=pairing_session_repo,
+        screen_repository=screen_repo,
         screen_credential_repository=screen_credential_repo,
         screen_sync_state_repository=screen_sync_state_repo,
         screen_admin_session_repository=screen_admin_session_repo,
@@ -367,10 +369,12 @@ def verify_screen_pairing_session_use_case(
 
 @pytest.fixture
 def logout_screen_use_case(
+    screen_repo: Mock,
     screen_credential_repo: Mock,
     screen_admin_session_repo: Mock,
 ) -> LogoutScreenUseCase:
     return LogoutScreenUseCase(
+        screen_repository=screen_repo,
         credential_repository=screen_credential_repo,
         admin_session_repository=screen_admin_session_repo,
     )

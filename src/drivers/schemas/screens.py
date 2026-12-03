@@ -16,7 +16,13 @@ from pydantic import (
     model_validator,
 )
 
-from domain.value_object import MediaStatus, MediaType, ScreenStatus, SyncStatus
+from domain.value_object import (
+    MediaStatus,
+    MediaType,
+    ScreenStatus,
+    SyncDisplayStatus,
+    SyncStatus,
+)
 from drivers.schemas.playlists import PlaylistResponse
 
 
@@ -95,6 +101,7 @@ class ScreenConnectionResponse(BaseModel):
 class ScreenDetailSyncStateResponse(BaseModel):
     desired_revision: int
     applied_revision: int
+    display_status: SyncDisplayStatus
     sync_status: SyncStatus
     last_sync_started_at: datetime | None
     last_successful_sync_at: datetime | None
@@ -133,6 +140,7 @@ class ScreenLatestPlaybackResponse(BaseModel):
 class ScreenListSyncStateResponse(BaseModel):
     desired_revision: int
     applied_revision: int
+    display_status: SyncDisplayStatus
     sync_status: SyncStatus
     last_successful_sync_at: datetime | None
     last_error: str | None

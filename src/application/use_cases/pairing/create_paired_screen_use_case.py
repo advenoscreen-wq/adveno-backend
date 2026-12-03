@@ -67,15 +67,15 @@ class CreatePairedScreenUseCase:
             raise PairingScreenAlreadyCreatedError()
 
         screen_code = await self._screen_repository.generate_screen_code(command.name)
-        screen = await self._screen_repository.save(
-            Screen(
-                user_id=session.approved_by_user_id,
-                screen_code=screen_code,
-                name=command.name,
-                device_model=command.device_model,
-                app_version=command.app_version,
-            )
+        screen_entity = Screen(
+            user_id=session.approved_by_user_id,
+            screen_code=screen_code,
+            name=command.name,
+            device_model=command.device_model,
+            app_version=command.app_version,
         )
+        screen_entity.record_heartbeat()
+        screen = await self._screen_repository.save(screen_entity)
         await self._screen_sync_state_repository.save(
             ScreenSyncState(screen_id=screen.id, desired_revision=1)
         )

@@ -9,7 +9,6 @@ import pytest
 
 from application.exceptions.pairing import (
     PairingApprovalValidationError,
-    PairingScreenNotEligibleError,
     PairingScreenNotFoundError,
     PairingSessionAlreadyCompletedError,
     PairingSessionExpiredError,
@@ -95,7 +94,9 @@ async def test_reconnect_approval_marks_connecting_and_revokes_active_credential
     assert session.screen_id == screen.id
     screen_repo.get_by_id.assert_awaited_once_with(screen.id, user_id=user_id)
     assert old_credential.revoked_at is not None
+    assert not screen.is_active
     screen_credential_repo.update.assert_awaited_once_with(old_credential)
+    screen_repo.update.assert_awaited_once_with(screen)
     screen_credential_repo.save.assert_not_awaited()
     pairing_session_repo.update.assert_awaited_once_with(session)
 
@@ -268,7 +269,7 @@ async def test_reconnect_approval_requires_screen_id(
 
 
 @pytest.mark.asyncio
-async def test_reconnect_approval_rejects_inactive_screen(
+async def test_reconnect_approval_accepts_inactive_screen(
     approve_screen_pairing_session_use_case: ApproveScreenPairingSessionUseCase,
     pairing_session_repo: Mock,
     screen_repo: Mock,
@@ -284,11 +285,18 @@ async def test_reconnect_approval_rejects_inactive_screen(
     )
     pairing_session_repo.get_by_token_hash.return_value = session
     screen_repo.get_by_id.return_value = screen
+    screen_credential_repo.get_active_credential_by_screen.return_value = None
 
-    with pytest.raises(PairingScreenNotEligibleError):
-        await approve_screen_pairing_session_use_case(
-            ApproveScreenPairingSessionCommand(token, user_id, screen_id=screen.id)
-        )
+    result = await approve_screen_pairing_session_use_case(
+        ApproveScreenPairingSessionCommand(token, user_id, screen_id=screen.id)
+    )
 
-    screen_credential_repo.get_active_credential_by_screen.assert_not_awaited()
-    pairing_session_repo.update.assert_not_awaited()
+    assert result.status is PairingSessionStatus.CONNECTING
+    assert not screen.is_active
+    screen_credential_repo.get_active_credential_by_screen.assert_awaited_once_with(
+        screen.id,
+        for_update=True,
+    )
+    screen_credential_repo.update.assert_not_awaited()
+    screen_repo.update.assert_awaited_once_with(screen)
+    pairing_session_repo.update.assert_awaited_once_with(session)

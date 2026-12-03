@@ -499,6 +499,7 @@ DisconnectScreen = Annotated[
 
 
 def get_logout_screen_use_case(
+    screen_repository: ScreenRepositoryDependency,
     credential_repository: Annotated[
         ScreenCredentialRepository,
         Depends(get_screen_credential_repository),
@@ -506,6 +507,7 @@ def get_logout_screen_use_case(
     admin_session_repository: ScreenAdminSessionRepositoryDependency,
 ) -> LogoutScreenUseCase:
     return LogoutScreenUseCase(
+        screen_repository=screen_repository,
         credential_repository=credential_repository,
         admin_session_repository=admin_session_repository,
     )

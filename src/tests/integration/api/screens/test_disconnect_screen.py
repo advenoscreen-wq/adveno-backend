@@ -48,11 +48,13 @@ async def test_disconnect_screen_revokes_credential_and_preserves_screen_data(
     )
 
     assert response.status_code == 204
+    integration_session.expire_all()
     persisted_screen = await SqlAlchemyScreenRepository(integration_session).get_by_id(
         screen.id,
         user_id=USER_ID,
     )
     assert persisted_screen is not None
+    assert not persisted_screen.is_active
     persisted_credential = await credential_repository.get_by_id(credential.id)
     assert persisted_credential is not None
     assert persisted_credential.revoked_at is not None
@@ -75,6 +77,13 @@ async def test_disconnect_screen_without_credential_is_idempotent(
     )
 
     assert response.status_code == 204
+    integration_session.expire_all()
+    disconnected = await SqlAlchemyScreenRepository(integration_session).get_by_id(
+        screen.id,
+        user_id=USER_ID,
+    )
+    assert disconnected is not None
+    assert not disconnected.is_active
 
 
 async def test_disconnect_screen_returns_not_found_for_unknown_screen(

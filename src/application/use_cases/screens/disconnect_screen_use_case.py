@@ -26,6 +26,9 @@ class DisconnectScreenUseCase:
         if screen is None:
             raise ScreenNotFoundError()
 
+        screen.deactivate()
+        await self._screen_repository.update(screen)
+
         credential = await self._credential_repository.get_active_credential_by_screen(
             screen_id,
             for_update=True,

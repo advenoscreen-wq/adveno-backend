@@ -20,7 +20,7 @@ from application.use_cases.pairing.create_paired_screen_use_case import (
     CreatePairedScreenUseCase,
 )
 from domain import ScreenPairingSession
-from domain.value_object import PairingSessionStatus, PairingType
+from domain.value_object import PairingSessionStatus, PairingType, ScreenStatus
 
 
 @pytest.mark.asyncio
@@ -56,6 +56,8 @@ async def test_creates_screen_and_assigns_it_to_paired_new_screen_session(
     assert screen.name == "Lobby TV"
     assert screen.device_model == "Model X"
     assert screen.app_version == "1.2.3"
+    assert screen.status is ScreenStatus.ACTIVE
+    assert screen.last_seen_at is not None
     assert result.screen_code == screen.screen_code
     assert session.screen_id == screen.id
     assert session.status is PairingSessionStatus.PAIRED

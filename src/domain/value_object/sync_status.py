@@ -8,3 +8,11 @@ class SyncStatus(StrEnum):
     SYNCING = "SYNCING"
     SYNCED = "SYNCED"
     FAILED = "FAILED"
+
+
+class SyncDisplayStatus(StrEnum):
+    """Derived synchronization state shown in screen details."""
+
+    SYNC_REQUIRED = "SYNC_REQUIRED"
+    SYNCING = "SYNCING"
+    SYNCED = "SYNCED"

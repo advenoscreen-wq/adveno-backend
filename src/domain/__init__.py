@@ -29,6 +29,7 @@ from domain.value_object import (
     PairingSessionStatus,
     PairingType,
     ScreenStatus,
+    SyncDisplayStatus,
     SyncStatus,
     UserRole,
 )
@@ -54,6 +55,7 @@ __all__ = [
     "ScreenPlaybackEvent",
     "ScreenPlaylistAssignment",
     "ScreenStatus",
+    "SyncDisplayStatus",
     "ScreenSyncState",
     "screen_code_prefix",
     "SyncStatus",

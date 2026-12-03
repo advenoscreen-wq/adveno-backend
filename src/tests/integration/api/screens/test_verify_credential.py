@@ -68,28 +68,56 @@ async def test_verification_requires_bearer_credential(client: httpx.AsyncClient
     assert response.json()["error"]["code"] == "INVALID_SCREEN_CREDENTIAL"
 
 
-async def test_verification_rejects_revoked_or_inactive_screen(
+async def test_verification_rejects_revoked_credential(
     client: httpx.AsyncClient,
     integration_session: AsyncSession,
 ) -> None:
-    for index, screen_status in enumerate((ScreenStatus.ACTIVE, ScreenStatus.INACTIVE)):
-        raw_credential = f"disconnected-screen-token-{index}"
-        screen = await SqlAlchemyScreenRepository(integration_session).save(
-            Screen(user_id=USER_ID, name=f"TV {index}", status=screen_status)
-        )
-        credential = ScreenCredential(
+    raw_credential = "revoked-screen-token"
+    screen = await SqlAlchemyScreenRepository(integration_session).save(
+        Screen(user_id=USER_ID, name="Disconnected TV")
+    )
+    credential = ScreenCredential(
+        screen_id=screen.id,
+        credential_hash=hashlib.sha256(raw_credential.encode()).hexdigest(),
+    )
+    credential.revoke()
+    await SqlAlchemyScreenCredentialRepository(integration_session).save(credential)
+    await integration_session.commit()
+
+    response = await client.post(
+        "/api/v1/screens/credential/verify",
+        headers={"Authorization": f"Bearer {raw_credential}"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "SCREEN_DISCONNECTED"
+
+
+async def test_verification_reactivates_inactive_screen_with_valid_credential(
+    client: httpx.AsyncClient,
+    integration_session: AsyncSession,
+) -> None:
+    raw_credential = "inactive-but-valid-screen-token"
+    screen_repository = SqlAlchemyScreenRepository(integration_session)
+    screen = await screen_repository.save(
+        Screen(user_id=USER_ID, name="Inactive TV", status=ScreenStatus.INACTIVE)
+    )
+    await SqlAlchemyScreenCredentialRepository(integration_session).save(
+        ScreenCredential(
             screen_id=screen.id,
             credential_hash=hashlib.sha256(raw_credential.encode()).hexdigest(),
         )
-        if index == 0:
-            credential.revoke()
-        await SqlAlchemyScreenCredentialRepository(integration_session).save(credential)
-        await integration_session.commit()
+    )
+    await integration_session.commit()
 
-        response = await client.post(
-            "/api/v1/screens/credential/verify",
-            headers={"Authorization": f"Bearer {raw_credential}"},
-        )
+    response = await client.post(
+        "/api/v1/screens/credential/verify",
+        headers={"Authorization": f"Bearer {raw_credential}"},
+    )
 
-        assert response.status_code == 401
-        assert response.json()["error"]["code"] == "SCREEN_DISCONNECTED"
+    assert response.status_code == 200
+    integration_session.expire_all()
+    persisted_screen = await screen_repository.get_by_id(screen.id)
+    assert persisted_screen is not None
+    assert persisted_screen.is_active
+    assert persisted_screen.last_seen_at is not None

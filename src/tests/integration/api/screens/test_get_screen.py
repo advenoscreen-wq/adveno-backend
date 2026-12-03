@@ -95,6 +95,7 @@ async def test_get_screen_returns_connection_sync_credential_and_latest_playback
             desired_revision=12,
             applied_revision=10,
             sync_status=SyncStatus.SYNCING,
+            last_sync_started_at=played_at,
         )
     )
     credential = ScreenCredential(screen_id=screen.id, credential_hash="only-hashed")
@@ -132,6 +133,7 @@ async def test_get_screen_returns_connection_sync_credential_and_latest_playback
     assert body["connection"]["status"] == "ONLINE"
     assert body["sync_state"]["desired_revision"] == 12
     assert body["sync_state"]["applied_revision"] == 10
+    assert body["sync_state"]["display_status"] == "SYNCING"
     assert body["sync_state"]["sync_status"] == "SYNCING"
     assert body["credential"]["status"] == "ACTIVE"
     assert "credential_hash" not in body["credential"]

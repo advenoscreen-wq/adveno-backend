@@ -5,6 +5,7 @@ import hmac
 import secrets
 
 from application.exceptions.pairing import (
+    PairingScreenNotFoundError,
     PairingSessionExpiredError,
     PairingSessionNotFoundError,
     PairingSessionNotPairedError,
@@ -19,6 +20,7 @@ from ports.repositories.screen_credential_repository import ScreenCredentialRepo
 from ports.repositories.screen_pairing_session_repository import (
     ScreenPairingSessionRepository,
 )
+from ports.repositories.screen_repository import ScreenRepository
 from ports.repositories.screen_sync_state_repository import ScreenSyncStateRepository
 
 
@@ -27,11 +29,13 @@ class IssuePairedScreenCredentialUseCase:
         self,
         *,
         pairing_session_repository: ScreenPairingSessionRepository,
+        screen_repository: ScreenRepository,
         screen_credential_repository: ScreenCredentialRepository,
         screen_sync_state_repository: ScreenSyncStateRepository,
         screen_admin_session_repository: ScreenAdminSessionRepository,
     ) -> None:
         self._pairing_session_repository = pairing_session_repository
+        self._screen_repository = screen_repository
         self._screen_credential_repository = screen_credential_repository
         self._screen_sync_state_repository = screen_sync_state_repository
         self._screen_admin_session_repository = screen_admin_session_repository
@@ -61,6 +65,10 @@ class IssuePairedScreenCredentialUseCase:
         ):
             raise PairingSessionNotPairedError()
 
+        screen = await self._screen_repository.get_by_id(session.screen_id)
+        if screen is None:
+            raise PairingScreenNotFoundError()
+
         active_credential = (
             await self._screen_credential_repository.get_active_credential_by_screen(
                 session.screen_id,
@@ -84,6 +92,9 @@ class IssuePairedScreenCredentialUseCase:
             session.screen_id,
             at=utc_now(),
         )
+        screen.activate()
+        screen.record_heartbeat()
+        await self._screen_repository.update(screen)
         if session.status is PairingSessionStatus.CONNECTING:
             session.mark_as_paired()
             await self._pairing_session_repository.update(session)
