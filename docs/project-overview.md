@@ -56,7 +56,7 @@ API and Redis; it does not run a local PostgreSQL service.
 | `screens` | Owned TV records: human-readable screen code, name, device/app details, active status, heartbeat and successful-sync timestamps. |
 | `screen_pairing_sessions` | Pairing lifecycle: pairing type, optional selected/created screen, **hashed** pairing token, status, expiry, approval and paired timestamps. |
 | `screen_credentials` | **Hashed** TV credentials, last use and revocation history. A partial unique index permits at most one active credential per screen. |
-| `screen_admin_sessions` | **Hashed** PIN and temporary session token, screen, activity/expiry/revocation timestamps. Raw PINs and tokens are not persisted. |
+| `screen_admin_sessions` | **Hashed** PIN and temporary session token, owning user, activity/expiry/revocation timestamps. A valid session can authorize protected actions on any of that user's screens. Raw PINs and tokens are not persisted. |
 | `screen_sync_states` | One row per screen: desired and applied revisions, sync status, last attempt/success timestamps and last error. |
 | `media_assets` | User-owned media metadata: name/type/MIME type, storage path, file size, checksum, dimensions, duration and status. File bytes are in Storage. |
 | `playlists` | User-owned playlist name, description, version and timestamps. |

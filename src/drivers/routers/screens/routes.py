@@ -192,19 +192,16 @@ async def logout_screen(
 
 
 @router.post(
-    "/{screen_id}/admin-session",
+    "/admin-session",
     response_model=CreateScreenAdminSessionResponse,
     status_code=status.HTTP_201_CREATED,
 )
 async def create_screen_admin_session(
-    screen_id: UUID,
     current_user: CurrentUser,
     use_case: CreateScreenAdminSession,
 ) -> CreateScreenAdminSessionResponse:
-    """Generate a one-time PIN for the selected screen's settings."""
-    result = await use_case(
-        CreateScreenAdminSessionCommand(screen_id=screen_id, user_id=current_user.id)
-    )
+    """Generate a one-time PIN for the current user's screens."""
+    result = await use_case(CreateScreenAdminSessionCommand(user_id=current_user.id))
     return CreateScreenAdminSessionResponse(
         session_id=result.session_id,
         pin=result.pin,

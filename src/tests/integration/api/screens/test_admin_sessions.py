@@ -15,27 +15,24 @@ from adapters.repositories.screen_credential_repository import (
     SqlAlchemyScreenCredentialRepository,
 )
 from adapters.repositories.screen_repository import SqlAlchemyScreenRepository
+from adapters.repositories.user_repository import SqlAlchemyUserRepository
 from adapters.services.pin_hasher import ScryptPinHasher
-from domain import Screen, ScreenAdminSession, ScreenCredential
+from domain import Screen, ScreenAdminSession, ScreenCredential, User
 from drivers.database.models.screen_admin_session import ScreenAdminSessionModel
 from drivers.database.models.screen_credential import ScreenCredentialModel
 
 pytestmark = pytest.mark.integration
 
 USER_ID = UUID("00000000-0000-0000-0000-000000000099")
+OTHER_USER_ID = UUID("00000000-0000-0000-0000-000000000098")
 
 
-async def test_dashboard_creates_short_lived_pin_for_owned_screen(
+async def test_dashboard_creates_user_scoped_pin_without_screen_id(
     client: httpx.AsyncClient,
     integration_session: AsyncSession,
 ) -> None:
-    screen = await SqlAlchemyScreenRepository(integration_session).save(
-        Screen(user_id=USER_ID, name="Protected Lobby TV")
-    )
-    await integration_session.commit()
-
     response = await client.post(
-        f"/api/v1/screens/{screen.id}/admin-session",
+        "/api/v1/screens/admin-session",
         headers={"Authorization": "Bearer valid-access-token"},
     )
 
@@ -47,6 +44,7 @@ async def test_dashboard_creates_short_lived_pin_for_owned_screen(
         ScreenAdminSessionModel, UUID(body["session_id"])
     )
     assert stored_session is not None
+    assert stored_session.user_id == USER_ID
     assert stored_session.code_hash != body["pin"]
     assert stored_session.token_hash is None
 
@@ -70,7 +68,7 @@ async def test_tv_verifies_pin_receives_temporary_token_and_revokes_it(
     pin_hash = await ScryptPinHasher().hash_pin(pin)
     pin_session = await SqlAlchemyScreenAdminSessionRepository(integration_session).save(
         ScreenAdminSession(
-            screen_id=screen.id,
+            user_id=screen.user_id,
             code_hash=pin_hash,
             created_at=now,
             last_activity_at=now,
@@ -118,7 +116,7 @@ async def test_tv_verifies_pin_receives_temporary_token_and_revokes_it(
     assert repeated.json()["error"]["code"] == "EXPIRED_SESSION"
 
 
-async def test_logout_rejects_admin_session_created_for_another_screen(
+async def test_admin_session_can_be_used_with_another_screen_of_same_user(
     client: httpx.AsyncClient,
     integration_session: AsyncSession,
 ) -> None:
@@ -138,7 +136,7 @@ async def test_logout_rejects_admin_session_created_for_another_screen(
     now = datetime.now(UTC)
     await admin_session_repository.save(
         ScreenAdminSession(
-            screen_id=screen_two.id,
+            user_id=screen_two.user_id,
             code_hash="stored-pin-hash",
             token_hash=hashlib.sha256(other_session_token.encode()).hexdigest(),
             created_at=now - timedelta(minutes=1),
@@ -156,8 +154,49 @@ async def test_logout_rejects_admin_session_created_for_another_screen(
         },
     )
 
-    assert response.status_code == 401
-    assert response.json()["error"]["code"] == "EXPIRED_SESSION"
+    assert response.status_code == 204
     integration_session.expire_all()
     stored_credential = await integration_session.get(ScreenCredentialModel, credential.id)
-    assert stored_credential is not None and stored_credential.revoked_at is None
+    assert stored_credential is not None and stored_credential.revoked_at is not None
+
+
+async def test_admin_session_cannot_be_used_with_another_users_screen(
+    client: httpx.AsyncClient,
+    integration_session: AsyncSession,
+) -> None:
+    raw_credential = "owned-screen-credential"
+    raw_admin_token = "other-users-admin-session"
+    screen_repository = SqlAlchemyScreenRepository(integration_session)
+    credential_repository = SqlAlchemyScreenCredentialRepository(integration_session)
+    admin_session_repository = SqlAlchemyScreenAdminSessionRepository(integration_session)
+    await SqlAlchemyUserRepository(integration_session).save(User(id=OTHER_USER_ID))
+    screen = await screen_repository.save(Screen(user_id=USER_ID, name="Owned TV"))
+    await credential_repository.save(
+        ScreenCredential(
+            screen_id=screen.id,
+            credential_hash=hashlib.sha256(raw_credential.encode()).hexdigest(),
+        )
+    )
+    now = datetime.now(UTC)
+    await admin_session_repository.save(
+        ScreenAdminSession(
+            user_id=OTHER_USER_ID,
+            code_hash="stored-pin-hash",
+            token_hash=hashlib.sha256(raw_admin_token.encode()).hexdigest(),
+            created_at=now - timedelta(minutes=1),
+            last_activity_at=now,
+            expires_at=now + timedelta(minutes=14),
+        )
+    )
+    await integration_session.commit()
+
+    response = await client.post(
+        "/api/v1/screens/logout",
+        headers={
+            "Authorization": f"Bearer {raw_credential}",
+            "X-Admin-Session": raw_admin_token,
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "EXPIRED_SESSION"

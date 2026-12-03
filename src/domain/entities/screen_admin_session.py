@@ -1,4 +1,4 @@
-"""Short-lived PIN-activated administrative access for one screen."""
+"""Short-lived PIN-activated administrative access for one user's screens."""
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -10,7 +10,7 @@ from domain.exceptions import DomainError
 
 @dataclass
 class ScreenAdminSession:
-    screen_id: UUID
+    user_id: UUID
     code_hash: str
     expires_at: datetime
     last_activity_at: datetime = field(default_factory=utc_now)

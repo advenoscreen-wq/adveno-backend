@@ -26,7 +26,7 @@ async def test_logout_revokes_authenticated_credential_and_admin_session(
         credential_hash=hashlib.sha256(b"screen-secret").hexdigest(),
     )
     admin_session = ScreenAdminSession(
-        screen_id=screen.id,
+        user_id=screen.user_id,
         code_hash="scrypt$pin-hash",
         token_hash="hashed-session-token",
         created_at=now - timedelta(minutes=1),

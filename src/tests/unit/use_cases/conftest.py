@@ -36,6 +36,9 @@ from application.use_cases.pairing.verify_screen_pairing_session_use_case import
 from application.use_cases.screens.acknowledge_screen_sync_use_case import (
     AcknowledgeScreenSyncUseCase,
 )
+from application.use_cases.screens.authorize_screen_admin_session_use_case import (
+    AuthorizeScreenAdminSessionUseCase,
+)
 from application.use_cases.screens.create_screen_admin_session_use_case import (
     CreateScreenAdminSessionUseCase,
 )
@@ -221,12 +224,11 @@ def screen_credential_repo() -> Mock:
 def screen_admin_session_repo() -> Mock:
     repository = _async_port_mock(
         ScreenAdminSessionRepository,
-        "get_pending_pin_by_screen_id",
-        "get_by_screen_id_and_token_hash",
+        "get_pending_pin_by_user_id",
+        "get_by_user_id_and_token_hash",
         "save",
         "update",
-        "revoke_pending_by_screen_id",
-        "revoke_all_for_screen",
+        "revoke_pending_by_user_id",
     )
     repository.save.side_effect = lambda session: session
     repository.update.side_effect = lambda session: session
@@ -359,14 +361,12 @@ def issue_paired_screen_credential_use_case(
     screen_repo: Mock,
     screen_credential_repo: Mock,
     screen_sync_state_repo: Mock,
-    screen_admin_session_repo: Mock,
 ) -> IssuePairedScreenCredentialUseCase:
     return IssuePairedScreenCredentialUseCase(
         pairing_session_repository=pairing_session_repo,
         screen_repository=screen_repo,
         screen_credential_repository=screen_credential_repo,
         screen_sync_state_repository=screen_sync_state_repo,
-        screen_admin_session_repository=screen_admin_session_repo,
     )
 
 
@@ -392,12 +392,10 @@ def logout_screen_use_case(
 
 @pytest.fixture
 def create_screen_admin_session_use_case(
-    screen_repo: Mock,
     screen_admin_session_repo: Mock,
     pin_hasher: Mock,
 ) -> CreateScreenAdminSessionUseCase:
     return CreateScreenAdminSessionUseCase(
-        screen_repository=screen_repo,
         admin_session_repository=screen_admin_session_repo,
         pin_hasher=pin_hasher,
     )
@@ -418,6 +416,19 @@ def verify_screen_admin_session_use_case(
         admin_session_repository=screen_admin_session_repo,
         pin_hasher=pin_hasher,
         cache_service=cache_service,
+    )
+
+
+@pytest.fixture
+def authorize_screen_admin_session_use_case(
+    screen_repo: Mock,
+    screen_credential_repo: Mock,
+    screen_admin_session_repo: Mock,
+) -> AuthorizeScreenAdminSessionUseCase:
+    return AuthorizeScreenAdminSessionUseCase(
+        screen_repository=screen_repo,
+        credential_repository=screen_credential_repo,
+        admin_session_repository=screen_admin_session_repo,
     )
 
 

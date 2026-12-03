@@ -80,21 +80,26 @@ Device-authentication outcomes:
 
 ### Protected TV settings session
 
-The dashboard creates a PIN for a screen with
-`POST /api/v1/screens/{screen_id}/admin-session`, authenticated by the app-user
+The dashboard creates a user-scoped PIN with
+`POST /api/v1/screens/admin-session`, authenticated by the app-user
 Supabase access token. The response contains `session_id`, a six-digit `pin`,
 and `expires_at`; the PIN is returned once and only its scrypt hash is stored.
-PINs expire after five minutes. The dashboard must deliver the PIN to the TV
-through its existing UX.
+No screen ID is required. PINs expire after five minutes. The dashboard must
+deliver the PIN to the TV through its existing UX. The PIN is associated with
+the authenticated user, so it can be verified using any active screen
+credential belonging to that user.
+Creating a new PIN invalidates that user's previous unverified PIN.
 
 The TV verifies it with `POST /api/v1/screens/admin-session/verify`, sending
 its screen credential as the Bearer token and `{"pin":"123456"}` in JSON.
 Success returns `session_id`, a one-time `session_token`, and `expires_at`.
-The TV stores that token securely and sends it in `X-Admin-Session` only for
+The token is associated with the screen owner, not the screen used to verify
+the PIN, and can be used with any screen owned by that same user. The TV stores
+that token securely and sends it in `X-Admin-Session` only for
 the logout and admin-session revoke requests documented here. It is scoped to
-the screen credential used during verification, expires after 15 minutes, and
+the owning user, expires after 15 minutes, and
 expires after five minutes without a protected action. Incorrect PIN attempts
-are limited to five per ten-minute window; excessive requests return
+are limited to five per user per ten-minute window; excessive requests return
 `429 ADMIN_PIN_RATE_LIMITED`. Invalid PIN returns `401 INVALID_ADMIN_PIN`.
 
 Both protected requests use:
@@ -104,9 +109,9 @@ Authorization: Bearer <screen-credential>
 X-Admin-Session: <session-token>
 ```
 
-Missing, expired, revoked, or other-screen session tokens return
-`401 EXPIRED_SESSION`. A successful logout revokes both the screen credential
-and its current admin session. Revoke the temporary session with
+Missing, expired, revoked, or a token associated with another user's screens
+returns `401 EXPIRED_SESSION`. A successful logout revokes the screen
+credential and the presented user-scoped admin session. Revoke the temporary session with
 `POST /api/v1/screens/admin-session/revoke` (`204 No Content`) when leaving
 settings without logging out. Normal sync checks, sync acknowledgments,
 assigned-playlist requests, and playback reports continue to use only the
@@ -176,6 +181,7 @@ hashes.
 | `User` | `id: UUID`; `role: UserRole = USER`; `is_active: bool = true`; `created_at`, `updated_at: datetime` | Application account used as the screen owner and for management authorization. It is not a TV login credential. |
 | `Screen` | `id: UUID`; `user_id: UUID`; `screen_code: str`; `name: str`; `device_model`, `app_version: str | None`; `status: ScreenStatus = ACTIVE`; `last_seen_at`, `last_successful_sync_at: datetime | None`; `created_at`, `updated_at: datetime` | Registered TV. The backend generates a readable `screen_code`. New screens start active. Valid unrevoked device authentication sets the screen active and updates `last_seen_at`; disconnect/logout and reconnect approval set it inactive. |
 | `ScreenCredential` | `id: UUID`; `screen_id: UUID`; `credential_hash: str`; `created_at: datetime`; `last_used_at`, `revoked_at: datetime | None` | Device-auth record. Only the hash is persisted; the raw credential is returned by pairing creation/issuance responses. Revocation preserves credential history. |
+| `ScreenAdminSession` | `id: UUID`; `user_id: UUID`; `code_hash: str`; `token_hash: str | None`; `created_at`, `last_activity_at`, `expires_at: datetime`; `revoked_at: datetime | None` | User-scoped PIN challenge and temporary settings session, usable with any screen owned by that user. Only PIN and token hashes are persisted. |
 | `ScreenPairingSession` | `id: UUID`; `token_hash: str`; `expires_at`, `created_at: datetime`; `pairing_type: PairingType | None`; `screen_id`, `approved_by_user_id: UUID | None`; `status: PairingSessionStatus = PENDING`; `paired_at: datetime | None` | Temporary pairing state. The raw pairing token is returned once; only its hash is stored. Approval records the owning app user in `approved_by_user_id`; the TV uses the pairing token and session ID for new-screen registration. Reconnect selects an existing screen at approval. |
 | `ScreenSyncState` | `id: UUID`; `screen_id: UUID`; `desired_revision: int = 0`; `applied_revision: int = 0`; `sync_status: SyncStatus = PENDING`; `last_sync_started_at`, `last_successful_sync_at: datetime | None`; `last_error: str | None`; `updated_at: datetime` | Per-screen synchronization bookkeeping. `sync-check` exposes `need_sync` and `desired_revision`; the acknowledgment route updates the applied revision. |
 | `ScreenPlaylistAssignment` | `id: UUID`; `screen_id`, `playlist_id: UUID`; `assigned_at: datetime`; `unassigned_at: datetime | None` | Assignment history. An assignment is active while `unassigned_at` is null. The TV playlist endpoint uses the active assignment. |
@@ -708,7 +714,7 @@ credential.
 | `GET /api/v1/screens/reconnect-options` | List screens for reconnect selection | Query `filter_by_name` (optional, searches name or screen code), `page` (default 1), `limit` (default 20, 1–100). Returns paginated minimal items with `id`, `screen_code`, `name`, nullable `location`, and `status`. |
 | `PUT /api/v1/screens/{screen_id}/playlist` | Assign/replace playlist | Body `{"playlist_id":"<uuid>"}`; returns assignment ID, screen/playlist IDs, and `assigned_at`. Same assignment is idempotent. |
 | `DELETE /api/v1/screens/{screen_id}/playlist` | Remove assignment | Empty body; `204`; idempotent when already unassigned. |
-| `POST /api/v1/screens/{screen_id}/disconnect` | Revoke active device credential and set screen `INACTIVE` | Empty body; `204`; idempotent when already disconnected. Screen data is kept. |
+| `POST /api/v1/screens/{screen_id}/disconnect` | Revoke active device credential and set screen `INACTIVE` | Empty body; `204`; idempotent when already disconnected. Screen data is kept; the user's admin sessions remain valid for their other screens. |
 | `DELETE /api/v1/screens/{screen_id}` | Delete owned screen | Empty body; `204`; dependent credentials, sync state, and assignments cascade/delete. |
 
 These operations are not callable with the screen credential. The disconnect

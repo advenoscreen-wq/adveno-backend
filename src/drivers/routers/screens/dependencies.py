@@ -143,12 +143,10 @@ ScreenAdminSessionRepositoryDependency = Annotated[
 
 
 def get_create_screen_admin_session_use_case(
-    screen_repository: ScreenRepositoryDependency,
     admin_session_repository: ScreenAdminSessionRepositoryDependency,
     pin_hasher: PinHasherDependency,
 ) -> CreateScreenAdminSessionUseCase:
     return CreateScreenAdminSessionUseCase(
-        screen_repository=screen_repository,
         admin_session_repository=admin_session_repository,
         pin_hasher=pin_hasher,
     )
@@ -498,12 +496,10 @@ def get_disconnect_screen_use_case(
         ScreenCredentialRepository,
         Depends(get_screen_credential_repository),
     ],
-    admin_session_repository: ScreenAdminSessionRepositoryDependency,
 ) -> DisconnectScreenUseCase:
     return DisconnectScreenUseCase(
         screen_repository=screen_repository,
         credential_repository=credential_repository,
-        admin_session_repository=admin_session_repository,
     )
 
 

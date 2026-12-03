@@ -35,8 +35,8 @@ class AuthorizeScreenAdminSessionUseCase:
             credential_repository=self._credential_repository,
         )
         token_hash = hashlib.sha256(session_token.encode("utf-8")).hexdigest()
-        admin_session = await self._admin_session_repository.get_by_screen_id_and_token_hash(
-            screen.id,
+        admin_session = await self._admin_session_repository.get_by_user_id_and_token_hash(
+            screen.user_id,
             token_hash,
             for_update=True,
         )

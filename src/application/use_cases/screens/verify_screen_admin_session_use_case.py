@@ -52,7 +52,7 @@ class VerifyScreenAdminSessionUseCase:
             screen_repository=self._screen_repository,
             credential_repository=self._credential_repository,
         )
-        rate_limit_key = f"screen-admin:pin-attempts:{screen.id}"
+        rate_limit_key = f"screen-admin:pin-attempts:{screen.user_id}"
         attempt = await self._cache_service.increment_with_ttl(
             rate_limit_key,
             ttl_seconds=PIN_ATTEMPT_WINDOW_SECONDS,
@@ -60,8 +60,8 @@ class VerifyScreenAdminSessionUseCase:
         if attempt > PIN_ATTEMPT_LIMIT:
             raise ScreenAdminPinRateLimitError()
 
-        session = await self._admin_session_repository.get_pending_pin_by_screen_id(
-            screen.id,
+        session = await self._admin_session_repository.get_pending_pin_by_user_id(
+            screen.user_id,
             for_update=True,
         )
         now = utc_now()

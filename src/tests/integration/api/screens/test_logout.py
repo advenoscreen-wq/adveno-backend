@@ -40,7 +40,7 @@ async def test_logout_revokes_credential_and_keeps_screen(
     now = datetime.now(UTC)
     await SqlAlchemyScreenAdminSessionRepository(integration_session).save(
         ScreenAdminSession(
-            screen_id=screen.id,
+            user_id=screen.user_id,
             code_hash="stored-pin-hash",
             token_hash=hashlib.sha256(raw_admin_session.encode()).hexdigest(),
             created_at=now - timedelta(minutes=1),

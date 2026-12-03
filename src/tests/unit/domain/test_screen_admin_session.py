@@ -9,7 +9,7 @@ from domain import ScreenAdminSession
 def _active_session() -> ScreenAdminSession:
     now = datetime.now(UTC)
     return ScreenAdminSession(
-        screen_id=uuid4(),
+        user_id=uuid4(),
         code_hash="scrypt$pin-hash",
         token_hash="hashed-session-token",
         created_at=now - timedelta(minutes=1),
@@ -52,7 +52,7 @@ def test_revoked_admin_session_is_inactive() -> None:
 def test_pin_challenge_cannot_be_reused_after_activation() -> None:
     now = datetime.now(UTC)
     session = ScreenAdminSession(
-        screen_id=uuid4(),
+        user_id=uuid4(),
         code_hash="scrypt$pin-hash",
         created_at=now,
         last_activity_at=now,

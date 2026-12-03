@@ -47,5 +47,4 @@ class VerifyScreenAdminSessionCommand:
 
 @dataclass(frozen=True)
 class CreateScreenAdminSessionCommand:
-    screen_id: UUID
     user_id: UUID
