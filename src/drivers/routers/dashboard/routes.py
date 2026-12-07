@@ -44,9 +44,11 @@ async def dashboard_playback_activity(
         raise InvalidDashboardDateRangeError("from and to must be provided together.")
     if from_date is not None and to_date is not None and from_date >= to_date:
         raise InvalidDashboardDateRangeError("from must be earlier than to.")
-    items = await use_case(current_user.id, from_date, to_date)
-    effective_to = to_date or datetime.now(UTC).date()
-    effective_from = from_date or effective_to - timedelta(days=7)
+    today = datetime.now(UTC).date()
+    effective_to = to_date or today
+    effective_from = from_date or effective_to - timedelta(days=6)
+    query_end = to_date if to_date is not None else effective_to + timedelta(days=1)
+    items = await use_case(current_user.id, from_date or effective_from, query_end)
     return DashboardPlaybackActivityResponse(
         from_date=effective_from,
         to_date=effective_to,

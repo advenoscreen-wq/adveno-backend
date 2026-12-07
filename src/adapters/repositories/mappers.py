@@ -95,6 +95,7 @@ def to_media_asset(model: MediaAssetModel) -> MediaAsset:
         media_type=MediaType(model.media_type),
         mime_type=model.mime_type,
         storage_path=model.storage_path,
+        thumbnail_path=model.thumbnail_path,
         file_size=model.file_size,
         checksum=model.checksum,
         width=model.width,
@@ -212,6 +213,7 @@ def apply_media_asset(entity: MediaAsset, model: MediaAssetModel) -> None:
     model.media_type = entity.media_type.value
     model.mime_type = entity.mime_type
     model.storage_path = entity.storage_path
+    model.thumbnail_path = entity.thumbnail_path
     model.file_size = entity.file_size
     model.checksum = entity.checksum
     model.width = entity.width

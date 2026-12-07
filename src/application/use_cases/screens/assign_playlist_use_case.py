@@ -30,12 +30,18 @@ class AssignPlaylistUseCase:
     async def __call__(
         self, *, screen_id: UUID, playlist_id: UUID, user_id: UUID
     ) -> ScreenPlaylistAssignment:
-        screen = await self._screen_repository.get_by_id(screen_id, user_id=user_id)
-        if screen is None:
+        if await self._screen_repository.get_by_id(screen_id, user_id=user_id) is None:
             raise ScreenNotFoundError()
-        playlist = await self._playlist_repository.get_by_id(playlist_id, user_id=user_id)
+        playlist = await self._playlist_repository.get_by_id(
+            playlist_id, user_id=user_id, for_update=True
+        )
         if playlist is None:
             raise PlaylistNotFoundError()
+        screen = await self._screen_repository.get_by_id(
+            screen_id, user_id=user_id, for_update=True
+        )
+        if screen is None:
+            raise ScreenNotFoundError()
 
         current_assignment = await self._assignment_repository.get_active_by_screen_id(screen_id)
         if current_assignment is not None and current_assignment.playlist_id == playlist_id:

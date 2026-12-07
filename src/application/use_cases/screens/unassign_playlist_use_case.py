@@ -23,7 +23,9 @@ class UnassignPlaylistUseCase:
         self._sync_state_repository = sync_state_repository
 
     async def __call__(self, *, screen_id: UUID, user_id: UUID) -> None:
-        screen = await self._screen_repository.get_by_id(screen_id, user_id=user_id)
+        screen = await self._screen_repository.get_by_id(
+            screen_id, user_id=user_id, for_update=True
+        )
         if screen is None:
             raise ScreenNotFoundError()
 

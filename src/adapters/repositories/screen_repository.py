@@ -174,6 +174,19 @@ class SqlAlchemyScreenRepository:
         model = await self.session.scalar(statement)
         return to_screen(model) if model else None
 
+    async def get_owned_by_ids_for_update(
+        self, screen_ids: list[UUID], *, user_id: UUID
+    ) -> list[Screen]:
+        if not screen_ids:
+            return []
+        models = await self.session.scalars(
+            select(ScreenModel)
+            .where(ScreenModel.user_id == user_id, ScreenModel.id.in_(screen_ids))
+            .order_by(ScreenModel.id)
+            .with_for_update()
+        )
+        return [to_screen(model) for model in models]
+
     async def get_by_screen_code(
         self, screen_code: str, *, user_id: UUID | None = None
     ) -> Screen | None:

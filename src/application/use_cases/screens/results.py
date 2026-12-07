@@ -21,6 +21,7 @@ from domain import (
 class PlaylistMediaWithUrl:
     media: MediaAsset
     media_url: str
+    thumbnail_url: str | None
 
 
 @dataclass(frozen=True)
@@ -40,7 +41,6 @@ class GetScreenResult:
     screen: Screen
     assigned_playlist: Playlist | None
     connection_status: str
-    heartbeat_timeout_seconds: int
     sync_state: ScreenSyncState | None
     sync_display_status: SyncDisplayStatus | None
     credential: ScreenCredential | None

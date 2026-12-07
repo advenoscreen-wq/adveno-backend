@@ -46,3 +46,11 @@ class UpdateMediaAndSyncCommand:
     width: int | None = None
     height: int | None = None
     duration_seconds: int | None = None
+
+
+@dataclass(frozen=True)
+class DeleteMediaAssetCommand:
+    media_id: UUID
+    user_id: UUID
+    access_token: str
+    force: bool = False

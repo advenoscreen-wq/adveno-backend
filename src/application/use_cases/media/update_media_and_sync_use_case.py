@@ -1,7 +1,5 @@
 """Update a media record and notify screens using its playlists."""
 
-from uuid import uuid4
-
 from application.exceptions.media import (
     InvalidMediaCreateRequestError,
     MediaAlreadyRegisteredError,
@@ -9,9 +7,11 @@ from application.exceptions.media import (
 )
 from application.use_cases.media.commands import UpdateMediaAndSyncCommand
 from application.use_cases.media.results import UpdateMediaAndSyncResult
+from application.use_cases.media.validation import max_size_for_type, validate_stored_media
 from domain import MediaAsset
 from domain.entities.common import utc_now
 from domain.exceptions import PersistenceConflictError
+from domain.value_object import MediaStatus
 from ports.repositories.media_asset_repository import MediaAssetRepository
 from ports.repositories.playlist_item_repository import PlaylistItemRepository
 from ports.repositories.playlist_repository import PlaylistRepository
@@ -47,12 +47,41 @@ class UpdateMediaAndSyncUseCase:
             command.media_id,
             user_id=command.user_id,
         )
-        if current is None:
+        if current is None or current.status is MediaStatus.DELETED:
             raise MediaNotFoundError()
 
         try:
             if command.is_replaced:
-                media = self._replace_media_file(current, command)
+                if command.media_type is None or command.mime_type is None:
+                    raise InvalidMediaCreateRequestError()
+                object_path = self._normalize_storage_path(
+                    command.storage_path or "",
+                    user_id=str(command.user_id),
+                )
+                object_info = await self._storage_service.inspect_object(
+                    bucket=self._bucket,
+                    object_path=object_path,
+                    max_size=max_size_for_type(command.media_type),
+                )
+                mime_type, file_size, width, height, duration_seconds = validate_stored_media(
+                    media_type=command.media_type,
+                    mime_type=command.mime_type or "",
+                    object_info=object_info,
+                    width=command.width,
+                    height=command.height,
+                    duration_seconds=command.duration_seconds,
+                )
+                media = self._replace_media_file(
+                    current,
+                    command,
+                    storage_path=object_path,
+                    mime_type=mime_type,
+                    file_size=file_size,
+                    checksum=object_info.checksum,
+                    width=width,
+                    height=height,
+                    duration_seconds=duration_seconds,
+                )
             else:
                 media = self._rename_media(current, command)
             media = await self._media_repository.update(media)
@@ -84,12 +113,28 @@ class UpdateMediaAndSyncUseCase:
                 object_path=media.storage_path,
             ),
             sync_states=sync_states,
+            thumbnail_url=(
+                self._storage_service.get_public_url(
+                    bucket=self._bucket,
+                    object_path=media.thumbnail_path,
+                )
+                if media.thumbnail_path
+                else None
+            ),
         )
 
     def _replace_media_file(
         self,
         current: MediaAsset,
         command: UpdateMediaAndSyncCommand,
+        *,
+        storage_path: str,
+        mime_type: str,
+        file_size: int,
+        checksum: str,
+        width: int | None,
+        height: int | None,
+        duration_seconds: int | None,
     ) -> MediaAsset:
         if (
             command.media_type is None
@@ -100,23 +145,20 @@ class UpdateMediaAndSyncUseCase:
             raise InvalidMediaCreateRequestError()
         if command.media_type.value == "VIDEO" and command.duration_seconds is None:
             raise InvalidMediaCreateRequestError()
-        storage_path = self._normalize_storage_path(
-            command.storage_path,
-            user_id=str(command.user_id),
-        )
         try:
             return MediaAsset(
                 id=current.id,
                 user_id=current.user_id,
                 name=command.name.strip() if command.name is not None else current.name,
                 media_type=command.media_type,
-                mime_type=command.mime_type,
+                mime_type=mime_type,
                 storage_path=storage_path,
-                file_size=command.file_size,
-                checksum=uuid4().hex,
-                width=command.width,
-                height=command.height,
-                duration_seconds=command.duration_seconds,
+                file_size=file_size,
+                checksum=checksum,
+                width=width,
+                height=height,
+                duration_seconds=duration_seconds,
+                thumbnail_path=None,
                 status=current.status,
                 created_at=current.created_at,
                 updated_at=utc_now(),
@@ -143,6 +185,7 @@ class UpdateMediaAndSyncUseCase:
             width=current.width,
             height=current.height,
             duration_seconds=current.duration_seconds,
+            thumbnail_path=current.thumbnail_path,
             status=current.status,
             created_at=current.created_at,
             updated_at=utc_now(),

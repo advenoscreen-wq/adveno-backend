@@ -427,7 +427,6 @@ def get_get_screen_use_case(
         playlist_repository=playlist_repository,
         storage_service=storage_service,
         media_storage_bucket=settings.media_storage_bucket,
-        heartbeat_timeout_seconds=settings.heartbeat_timeout_seconds,
     )
 
 

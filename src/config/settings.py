@@ -31,7 +31,6 @@ class Settings(BaseSettings):
     jwt_issuer: str = "adveno"
     jwt_audience: str = "adveno-api"
     pairing_token_ttl_seconds: int = Field(default=300, ge=1)
-    heartbeat_timeout_seconds: int = Field(default=120, ge=1)
     cors_allowed_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
     supabase_url: str = ""
     supabase_jwt_kid: str = ""

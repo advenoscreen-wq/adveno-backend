@@ -47,6 +47,7 @@ class MediaAssetModel(Base):
     media_type: Mapped[str] = mapped_column(String(20), nullable=False)
     mime_type: Mapped[str] = mapped_column(String(100), nullable=False)
     storage_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    thumbnail_path: Mapped[str | None] = mapped_column(String(1024))
     file_size: Mapped[int] = mapped_column(BigInteger, nullable=False)
     checksum: Mapped[str] = mapped_column(String(255), nullable=False)
     width: Mapped[int | None] = mapped_column(Integer)

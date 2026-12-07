@@ -44,7 +44,9 @@ async def test_list_screens_items_include_derived_sync_display_status(
     )
     screen_repo.count_by_user_id.return_value = 1
     screen_repo.list_with_dashboard_state_by_user_id.return_value = [(screen, None, sync_state)]
-    use_case = ListScreensUseCase(screen_repository=screen_repo)
+    use_case = ListScreensUseCase(
+        screen_repository=screen_repo,
+    )
 
     result = await use_case(
         user_id=screen.user_id,
@@ -64,7 +66,9 @@ async def test_list_screens_without_sync_state_has_no_display_status(
     screen_repo.count_by_user_id.return_value = 1
     screen_repo.list_with_dashboard_state_by_user_id.return_value = [(screen, None, None)]
 
-    result = await ListScreensUseCase(screen_repository=screen_repo)(
+    result = await ListScreensUseCase(
+        screen_repository=screen_repo,
+    )(
         user_id=screen.user_id,
         filter_by_name=None,
         page=1,

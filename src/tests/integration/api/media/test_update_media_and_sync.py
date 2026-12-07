@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +18,7 @@ from adapters.repositories.domain_repositories import (
 from domain import Playlist, PlaylistItem, Screen, ScreenPlaylistAssignment
 from domain.value_object import MediaType
 from drivers.database.models.screen_sync_state import ScreenSyncStateModel
+from drivers.routers.media.dependencies import get_generate_media_thumbnail_task
 
 pytestmark = pytest.mark.integration
 
@@ -34,8 +36,8 @@ async def create_media(client: httpx.AsyncClient) -> dict[str, object]:
             "mime_type": "image/png",
             "storage_path": f"users/{USER_ID}/{uuid4().hex}/original.png",
             "file_size": 1024,
-            "width": 1280,
-            "height": 720,
+            "width": 1920,
+            "height": 1080,
         },
     )
     assert response.status_code == 201
@@ -120,7 +122,7 @@ async def test_replacement_updates_file_fields_and_syncs_every_assigned_screen(
     updated = response.json()
     assert updated["name"] == "Updated banner"
     assert updated["storage_path"] == replacement_path
-    assert updated["file_size"] == 4096
+    assert updated["file_size"] == 2048
     assert updated["mime_type"] == "image/jpeg"
     assert updated["checksum"] != original["checksum"]
     assert {item["screen_id"] for item in updated["screen_sync"]} == {
@@ -295,3 +297,56 @@ async def test_update_requires_authentication(client: httpx.AsyncClient) -> None
     )
 
     assert response.status_code == 401
+
+
+async def test_video_replacement_schedules_thumbnail_but_rename_does_not(
+    api_app: FastAPI,
+    client: httpx.AsyncClient,
+) -> None:
+    scheduled: list[tuple[UUID, str, str]] = []
+
+    async def record_task(media_id: UUID, checksum: str, access_token: str) -> None:
+        scheduled.append((media_id, checksum, access_token))
+
+    api_app.dependency_overrides[get_generate_media_thumbnail_task] = lambda: record_task
+    original_response = await client.post(
+        "/api/v1/media",
+        headers=AUTH_HEADERS,
+        json={
+            "name": "Original video",
+            "media_type": "VIDEO",
+            "mime_type": "video/mp4",
+            "storage_path": f"users/{USER_ID}/{uuid4().hex}/original.mp4",
+            "file_size": 1024,
+            "duration_seconds": 40,
+        },
+    )
+    assert original_response.status_code == 201
+    original = original_response.json()
+    scheduled.clear()
+
+    rename_response = await client.put(
+        f"/api/v1/media/{original['id']}",
+        headers=AUTH_HEADERS,
+        json={"is_replaced": False, "name": "Renamed video"},
+    )
+    assert rename_response.status_code == 200
+    assert scheduled == []
+
+    replacement_response = await client.put(
+        f"/api/v1/media/{original['id']}",
+        headers=AUTH_HEADERS,
+        json={
+            "is_replaced": True,
+            "name": "Replacement video",
+            "media_type": "VIDEO",
+            "mime_type": "video/webm",
+            "storage_path": f"users/{USER_ID}/{uuid4().hex}/replacement.webm",
+            "file_size": 2048,
+            "duration_seconds": 45,
+        },
+    )
+    assert replacement_response.status_code == 200
+    body = replacement_response.json()
+    assert body["thumbnail_url"] is None
+    assert scheduled == [(UUID(original["id"]), body["checksum"], "valid-access-token")]

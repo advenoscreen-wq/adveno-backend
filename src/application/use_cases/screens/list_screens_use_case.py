@@ -25,6 +25,7 @@ class ListScreensUseCase:
         name_filter = filter_by_name.strip() if filter_by_name else None
         name_filter = name_filter or None
         status_filter = filter_by_status.strip().upper() if filter_by_status else None
+        now = datetime.now(UTC)
         total_items = await self._screen_repository.count_by_user_id(
             user_id,
             filter_by_name=name_filter,
@@ -38,7 +39,6 @@ class ListScreensUseCase:
             offset=(page - 1) * limit,
             limit=limit,
         )
-        now = datetime.now(UTC)
         items = [
             ScreenListItem(
                 screen=screen,

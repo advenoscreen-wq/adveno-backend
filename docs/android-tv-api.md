@@ -520,7 +520,8 @@ Example response:
         "height":1080,
         "duration_seconds":30,
         "status":"ACTIVE",
-        "media_url":"https://<supabase-project>.supabase.co/storage/v1/object/public/<bucket>/users/<user-id>/<object-id>/welcome.mp4"
+        "media_url":"https://<supabase-project>.supabase.co/storage/v1/object/public/<bucket>/users/<user-id>/<object-id>/welcome.mp4",
+        "thumbnail_url":"https://<supabase-project>.supabase.co/storage/v1/object/public/<bucket>/users/<user-id>/<media-id>/thumbnails/<checksum>.jpg"
       }
     }
   ]
@@ -551,6 +552,7 @@ The response fields are:
 | Item media | `duration_seconds` | Integer | Yes |
 | Item media | `status` | `ACTIVE` or `DELETED` | No |
 | Item media | `media_url` | String | No |
+| Item media | `thumbnail_url` | String | Yes; null until generated or for images |
 
 The endpoint also records `last_seen_at` and credential `last_used_at`. Errors:
 `401 INVALID_SCREEN_CREDENTIAL`, `401 SCREEN_DISCONNECTED`, and `404
@@ -656,7 +658,8 @@ and `401 EXPIRED_SESSION` when the temporary session is missing or invalid.
 ## Media URLs, duration, and playback
 
 The TV does not need an authenticated media API request to get playlist media
-metadata. The assigned-playlist response includes `media_url` and `checksum`.
+metadata. The assigned-playlist response includes `media_url`, nullable
+`thumbnail_url`, and `checksum`.
 The URL is constructed as a Supabase public-object URL using the configured
 storage bucket and `storage_path`. The public URL is intended for direct object
 download; the backend does not return a signed read URL or an expiration for

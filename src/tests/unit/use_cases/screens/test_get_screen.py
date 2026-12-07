@@ -67,7 +67,7 @@ async def test_get_screen_includes_related_diagnostics_and_public_media_url(
 
     result = await get_screen_use_case(screen_id=screen.id, user_id=user_id)
 
-    assert result.connection_status == "ONLINE"
+    assert result.connection_status == "ACTIVE"
     assert result.assigned_playlist is playlist
     assert result.sync_state is sync_state
     assert result.credential is credential
@@ -90,7 +90,7 @@ async def test_get_screen_reports_optional_related_data_as_missing(
 
     result = await get_screen_use_case(screen_id=screen.id, user_id=screen.user_id)
 
-    assert result.connection_status == "OFFLINE"
+    assert result.connection_status == "ACTIVE"
     assert result.assigned_playlist is None
     assert result.sync_state is None
     assert result.credential is None

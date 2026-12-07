@@ -75,26 +75,136 @@ configured bucket; the bucket name is removed before the object path is stored.
 }
 ```
 
-`media_type` is `IMAGE` or `VIDEO`. `width`, `height`, and `duration_seconds`
-are optional. The backend generates a unique `checksum` value and returns it
-with the created media record. A newly generated checksum lets clients detect
-that a replacement has been saved and refresh the media.
-Registering an already registered storage path returns `409 MEDIA_ALREADY_REGISTERED`;
-a path outside the authenticated user's storage folder returns `422`.
-Create, get, and update responses include `media_url`, a public Supabase Storage
-URL built from the configured project URL, bucket, and object path. The bucket
-must be configured as public for the URL to be readable without authentication.
+`media_type` is `IMAGE` or `VIDEO`. Allowed MIME types are PNG, JPEG, and WebP
+for images, and MP4 and WebM for video. Maximum actual object sizes are 50 MiB
+for images and 500 MiB for video. Video requires a positive `duration_seconds`;
+image dimensions are read from the uploaded file and any supplied dimensions
+must match. The backend checks the object exists, detects its type from its file
+signature, uses the actual stored size, and calculates SHA-256 from the object
+bytes. Client-provided checksum values are not accepted. Video duration is
+extracted from the MP4/WebM container and the supplied duration must be within
+one second of the detected duration. Video width and height are stored from the
+request when provided; they are positive-value validated but not extracted from
+the video container. A missing object returns `422
+UPLOADED_MEDIA_NOT_FOUND`; file or metadata mismatch returns `422
+INVALID_MEDIA_FILE`. A path outside the authenticated user's storage folder
+returns `422 INVALID_MEDIA_CREATE_REQUEST`. Registering an already registered
+storage path returns `409 MEDIA_ALREADY_REGISTERED`.
+
+Create, list, get, and update responses include `media_url`, `thumbnail_url`,
+and `updated_at`. `media_url` and a populated `thumbnail_url` are public
+Supabase Storage URLs built from the configured project URL, bucket, and object
+path. The bucket must be configured as public for these URLs to be readable
+without authentication. `thumbnail_url` is `null` for images, while a video is
+processed, and after a generation failure.
+
+After a video registration or replacement commits, the API schedules best-effort
+thumbnail generation in FastAPI `BackgroundTasks`. It extracts a representative
+JPEG frame (maximum width 480, preserving aspect ratio) and stores it at
+`users/{user_id}/{media_id}/thumbnails/{video_sha256}.jpg`. The versioned path
+and checksum-conditional database update prevent an older replacement task
+from publishing a stale thumbnail. A replacement clears the prior thumbnail
+reference immediately; rename-only updates do not schedule generation. The
+request returns without waiting and initially returns `thumbnail_url: null`.
+The task downloads and uploads via Supabase Storage using the authenticated
+owner's access token; the token is not persisted or logged. Task failures do
+not fail or invalidate media registration. A process restart can interrupt a
+task because FastAPI `BackgroundTasks` are in-process and are not durable; a
+failed thumbnail can be retried by replacing the video.
+
+The runtime must have FFmpeg installed and available as `ffmpeg` on `PATH`.
+The Docker image installs FFmpeg. For local development, install FFmpeg and
+make its executable available on `PATH`. Extraction has a 30-second timeout,
+uses one FFmpeg thread, and downloads no more than the existing 500 MB video
+limit to a temporary file, which is removed after processing.
 
 ### `GET /api/v1/media/{media_id}`
 
-Returns a media asset owned by the authenticated user, with its public
-`media_url`. Unknown or another user's media returns `404 MEDIA_NOT_FOUND`.
+Returns an active media asset owned by the authenticated user and its public
+`media_url`, `created_at`, and `updated_at`. The response also contains related
+playlist slots, assigned screens, and playback analytics:
+
+```json
+{
+  "id": "uuid",
+  "name": "Lobby banner",
+  "media_type": "IMAGE",
+  "mime_type": "image/png",
+  "storage_path": "users/<user-id>/<unique-id>/file.png",
+  "file_size": 2048,
+  "checksum": "<64-character-sha256>",
+  "width": 1920,
+  "height": 1080,
+  "duration_seconds": null,
+  "status": "ACTIVE",
+  "created_at": "2026-12-07T10:00:00Z",
+  "updated_at": "2026-12-07T10:00:00Z",
+  "media_url": "https://project.supabase.co/storage/v1/object/public/media/users/.../file.png",
+  "thumbnail_url": null,
+  "playlist_count": 1,
+  "screen_count": 1,
+  "play_count": 0,
+  "playlists": [
+    {
+      "playlist_id": "uuid",
+      "playlist_name": "Lobby Ads",
+      "slots": [{"position": 1, "duration_seconds": null}],
+      "assigned_screen_count": 1
+    }
+  ],
+  "screens": [
+    {
+      "screen_id": "uuid",
+      "screen_name": "Lobby TV",
+      "screen_code": "IRS-001",
+      "device_model": "Android TV",
+      "app_version": "1.0.0",
+      "connection_status": "ACTIVE",
+      "last_seen_at": "2026-12-07T10:00:00Z",
+      "sync_status": "SYNCED",
+      "desired_revision": 4,
+      "applied_revision": 4
+    }
+  ],
+  "analytics": {
+    "total_plays": 0,
+    "weekly_growth_percentage": null,
+    "last_played_at": null,
+    "last_played_screen_name": null
+  }
+}
+```
+
+`playlists` includes one slot entry per position where this asset appears.
+`connection_status` is the stored screen status (`ACTIVE` or `INACTIVE`);
+heartbeat age does not change it. `sync_status` and revisions come from persisted sync state and
+are `null` when no sync-state row exists. Empty playback history returns zero
+plays and `null` for growth and last-play fields. Weekly growth compares the
+last seven days with the preceding seven days; it is `null` when the preceding
+period has no plays. Unknown, deleted, or another user's media returns `404
+MEDIA_NOT_FOUND`.
 
 ### `GET /api/v1/media`
 
-Lists media owned by the authenticated user. Supports `filter_by_name` for a
-case-insensitive partial name match, `page` (default `1`), and `limit` (default
-`20`, maximum `100`). Each item includes its public `media_url`.
+Lists non-deleted media owned by the authenticated user. All parameters are
+optional:
+
+| Parameter | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `filter_by_name` | string | none | Case-insensitive partial match against media name or filename. |
+| `media_type` | `IMAGE\|VIDEO` | none | Filter by media type. |
+| `in_use` | boolean | none | `true` includes assets referenced by playlists; `false` includes assets with no playlist references. |
+| `sort` | `recent\|oldest\|name_asc\|size_desc` | `recent` | Sort by creation time, name, or file size. |
+| `page` | integer ≥ 1 | `1` | Page number. |
+| `limit` | integer 1–100 | `20` | Page size. |
+
+Each item includes media metadata, `created_at`, `updated_at`, public
+`media_url`, nullable `thumbnail_url`, and aggregate `playlist_count`,
+`screen_count`, and `play_count`.
+Counts are computed in aggregate queries; list requests do not issue a query
+per media item. Pagination uses the shared `items`, `total_pages`, `total_items`,
+`has_next`, `has_prev`, `limit`, and `page` response fields. Invalid query
+values return `422`.
 
 ```json
 {
@@ -124,7 +234,11 @@ Updates an existing media record. Requires authentication. `is_replaced` is
 required. `name` is always updated. When `false`, provide only `name`; file
 metadata and checksum stay unchanged. When `true`, also provide the replacement file
 metadata (`media_type`, `mime_type`, `storage_path`, and `file_size`; dimensions
-and duration are optional). The backend generates a new unique checksum. Screens
+and duration are optional for images; video duration is required). The backend
+verifies the replacement object, validates its MIME type, file size, and metadata,
+and calculates a new SHA-256 checksum from the uploaded bytes. For video,
+provided dimensions are positive-value validated and stored from the request.
+Screens
 assigned to playlists containing this media have their desired synchronization
 revision incremented in the same transaction as the media update.
 
@@ -154,6 +268,29 @@ The response contains the saved media metadata and `screen_sync`, an array of
 `screen_id` and `desired_revision` values for every active screen using the
 media through an assigned playlist. If no screen currently uses the media, the
 array is empty.
+
+### `DELETE /api/v1/media/{media_id}`
+
+Soft-deletes an owned media asset, preserving playback event history. If any
+playlist references the media, the default request returns `409 MEDIA_IN_USE`.
+Use `?force=true` to delete those playlist items; remaining items are resequenced,
+affected playlist versions are incremented, and desired revisions are advanced
+for screens assigned to those playlists. The media row remains with
+`status=DELETED` and is excluded from listings.
+
+```json
+{
+  "id": "uuid",
+  "deleted": true,
+  "affected_playlist_count": 2,
+  "affected_screen_count": 3
+}
+```
+
+The associated Supabase Storage object is removed using the caller's Supabase
+access token. Storage failure returns `502 STORAGE_SERVICE_ERROR` and the
+request database transaction is rolled back. Unknown, deleted, or another
+user's media returns `404 MEDIA_NOT_FOUND`.
 
 ## BFF OAuth authentication
 
@@ -323,12 +460,83 @@ An unavailable or unowned media ID returns `404 MEDIA_NOT_FOUND`.
 
 Lists the authenticated user's playlists using the shared pagination response.
 Supports `page` (default `1`), `limit` (default `20`, maximum `100`), and
-`filter_by_title`, which searches both playlist names and descriptions.
+`filter_by_title`, which searches both playlist names and descriptions. Optional
+`assigned=true|false` filters by whether at least one active screen assignment
+exists. `sort` accepts `recent` (default; newest `updated_at` first), `oldest`,
+or `name_asc`; ID is the deterministic tie-breaker. Each item includes
+`updated_at`, `assigned_screen_count`, `total_duration_seconds`, compact
+`assigned_screens`, and ordered media `items` with media ID/name/type/MIME,
+public `media_url`, nullable public `thumbnail_url`, original duration,
+dimensions, position, and configured item duration. Existing playlist-item
+`id`, `media_asset_id`, `position`, and
+`duration_seconds` fields are retained. Counts and media/screen relationships are loaded in a fixed number of
+queries. Deleted or unowned media is omitted.
+
+**Query parameters:** `filter_by_title` (optional, max 255), `assigned`
+(optional boolean), `sort` (`recent|oldest|name_asc`), `page` (default `1`, >=1),
+and `limit` (default `20`, 1–100).
+
+Each playlist item computes its contribution to `total_duration_seconds` from
+the media's stored video duration for videos, or the configured item duration
+for images; missing durations contribute zero.
 
 ### `GET /api/v1/playlists/{playlist_id}`
 
-Returns a playlist and its items for the authenticated owner. Missing playlists
-and playlists owned by another user return `404 PLAYLIST_NOT_FOUND`.
+Returns playlist metadata, ordered active/owned media items, and active assigned
+screens for the authenticated owner. Media items include file size, dimensions,
+original video duration, configured item duration, position, public `media_url`,
+and nullable public `thumbnail_url`. Images and videos without a generated
+thumbnail return `thumbnail_url: null`. Screen summaries include device/app details, `last_seen_at`,
+stored `ACTIVE`/`INACTIVE` status as `connection_status`, stored `sync_status`,
+derived `display_status`, and desired and applied revisions. A missing sync-state
+row yields `null` values; no state is fabricated. Heartbeat age does not change
+the screen status. Deleted or unowned media is omitted. Empty
+playlists and playlists with no active assignments return empty arrays and zero
+counts/duration. Missing or unowned playlists return `404 PLAYLIST_NOT_FOUND`.
+
+### `PUT /api/v1/playlists/{playlist_id}/screens`
+
+Replaces the complete active screen assignment set for an owned playlist.
+Screen IDs must be unique, exist, and belong to the authenticated user. Empty
+`screen_ids` unassigns every screen currently assigned to the playlist.
+Previously assigned screens are retained as history with `unassigned_at`; newly
+selected screens are assigned, and screens moved from another playlist are
+reported separately as reassigned. Repeating the current selection makes no
+assignment or revision changes.
+
+**Request:**
+
+```json
+{"screen_ids": ["<screen-uuid-1>", "<screen-uuid-2>"]}
+```
+
+**Response `200`:** `assigned_screen_ids` are newly assigned screens;
+`unassigned_screen_ids` were removed from this playlist;
+`reassigned_screen_ids` moved from a different playlist. `screen_sync` contains
+one entry per changed screen with the incremented desired revision and an
+`assignment_result` of `ASSIGNED`, `UNASSIGNED`, or `REASSIGNED`.
+
+```json
+{
+  "playlist_id": "<playlist-uuid>",
+  "assigned_screen_ids": ["<new-screen-uuid>"],
+  "unassigned_screen_ids": ["<removed-screen-uuid>"],
+  "reassigned_screen_ids": ["<moved-screen-uuid>"],
+  "screen_sync": [
+    {"screen_id": "<new-screen-uuid>", "desired_revision": 5, "assignment_result": "ASSIGNED"},
+    {"screen_id": "<removed-screen-uuid>", "desired_revision": 6, "assignment_result": "UNASSIGNED"},
+    {"screen_id": "<moved-screen-uuid>", "desired_revision": 2, "assignment_result": "REASSIGNED"}
+  ]
+}
+```
+
+The operation uses the request-scoped PostgreSQL transaction. It locks the
+playlist and the affected screen rows in deterministic order; the existing
+partial unique index remains the final guard against multiple active
+assignments. Any failure rolls back assignment history changes and sync
+revisions. Invalid or cross-user screen IDs return `422 INVALID_SCREEN_IDS`;
+unknown/unowned playlist returns `404 PLAYLIST_NOT_FOUND`; a concurrent
+constraint conflict returns `409 SCREEN_ASSIGNMENT_CONFLICT`.
 
 ### `PUT /api/v1/playlists/{playlist_id}`
 
@@ -343,7 +551,9 @@ Deletes the authenticated user's playlist, its items, and all active and
 historical screen assignments. Screens currently assigned to it have their
 desired sync revision incremented so they can clear the deleted playlist.
 Returns `204 NO CONTENT`; an unknown or unowned playlist returns
-`404 PLAYLIST_NOT_FOUND`.
+`404 PLAYLIST_NOT_FOUND`. Assignment rows are hard-deleted because their
+`playlist_id` foreign key restricts playlist deletion; playback event history
+is stored independently and remains intact.
 
 ### `GET /api/v1/screens`
 
@@ -359,7 +569,10 @@ requests per row. Optional `filter_by_status` accepts `active`, `inactive`, or
 `sync_error`; the last value matches screens whose synchronization state is
 `FAILED`. Status filtering is case-insensitive and applies before pagination.
 Each item's sync state also includes the derived `display_status`, following
-the same revision and five-minute freshness rules as screen details.
+the same revision and five-minute freshness rules as screen details. The
+screen's `ACTIVE`/`INACTIVE` status is returned directly and is not inferred
+from heartbeat age. Use `filter_by_status=active|inactive|sync_error` to filter
+the screen list.
 
 **Response `200` item example:**
 
@@ -517,11 +730,11 @@ sessions, playlist assignments, and sync state. Returns `204 NO CONTENT`.
 
 Returns the screen detail for the authenticated owner. In addition to screen
 identity and `assigned_playlist` (the existing playlist response, or `null`),
-the response includes device/app details, provision date, heartbeat-derived
-connection status, sync state, credential status without credential secrets,
+the response includes device/app details, provision date, the stored screen
+status (`ACTIVE` or `INACTIVE`), sync state, credential status without credential secrets,
 and the latest recorded playback event with media details when that media still
-exists. `connection.status` is `ONLINE`, `OFFLINE`, or `INACTIVE`; online status
-uses the configured heartbeat timeout. Credential status is `ACTIVE`,
+exists. Heartbeat timestamps are informational and do not determine screen status.
+Credential status is `ACTIVE`,
 `REVOKED`, or `NEVER_ISSUED`. A playback record with no completion time is
 reported as `INCOMPLETE`; that does not mean playback is currently active.
 `sync_state.display_status` is derived without writing to the database:
@@ -544,9 +757,8 @@ the previous five minutes; otherwise `SYNC_REQUIRED`. The persisted
   "device_model": "Android TV",
   "app_version": "2.4.1",
   "connection": {
-    "status": "ONLINE",
-    "last_seen_at": "2026-12-01T12:20:00Z",
-    "heartbeat_timeout_seconds": 120
+    "status": "ACTIVE",
+    "last_seen_at": "2026-12-01T12:20:00Z"
   },
   "assigned_playlist": null,
   "sync_state": {
@@ -852,10 +1064,11 @@ status, not a live-online calculation.
 ### `GET /api/v1/dashboard/playback-activity?from=2026-11-24&to=2026-12-01`
 
 Both dates are optional but must be provided together. `from` is inclusive and
-`to` is exclusive, interpreted as UTC dates. The default is the last seven
-complete UTC days; ranges over 90 days are rejected. The response includes
-empty dates with zero counts. A missing completion timestamp means incomplete
-reporting, not necessarily currently playing.
+`to` is exclusive, interpreted as UTC dates. By default, the activity covers
+today and the six preceding UTC calendar days. Ranges over 90 days are
+rejected. The response includes empty dates with zero counts. A missing
+completion timestamp means incomplete reporting, not necessarily currently
+playing.
 
 ```json
 {

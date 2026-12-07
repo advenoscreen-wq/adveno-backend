@@ -29,8 +29,8 @@ class GetDashboardPlaybackActivityUseCase:
         self, user_id: UUID, start: date | None, end: date | None
     ) -> list[DashboardPlaybackDay]:
         today = datetime.now(UTC).date()
-        range_start = start or today - timedelta(days=7)
-        range_end = end or today
+        range_start = start or today - timedelta(days=6)
+        range_end = end or today + timedelta(days=1)
         if range_start >= range_end:
             raise InvalidDashboardDateRangeError("from must be earlier than to.")
         if (range_end - range_start).days > 90:

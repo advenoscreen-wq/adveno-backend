@@ -25,6 +25,10 @@ uv run uvicorn main:app --reload
 The API is available at `http://localhost:8000`. Interactive OpenAPI
 documentation is available at `/docs`.
 
+Video thumbnail generation requires FFmpeg available as `ffmpeg` on `PATH`.
+The Docker image installs FFmpeg automatically. For local runs, install FFmpeg
+and add its executable to `PATH` before starting the API.
+
 ## Docker setup
 
 ```bash

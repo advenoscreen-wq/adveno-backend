@@ -26,6 +26,7 @@ class DeletePlaylistUseCase:
         playlist = await self._playlist_repository.get_by_id(
             playlist_id,
             user_id=user_id,
+            for_update=True,
         )
         if playlist is None:
             raise PlaylistNotFoundError()

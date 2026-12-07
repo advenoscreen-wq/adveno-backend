@@ -86,6 +86,53 @@ class SqlAlchemyScreenPlaylistAssignmentRepository:
         )
         return [to_assignment(model) for model in result]
 
+    async def list_active_by_screen_ids(
+        self, screen_ids: list[UUID]
+    ) -> list[ScreenPlaylistAssignment]:
+        if not screen_ids:
+            return []
+        result = await self.session.scalars(
+            select(ScreenPlaylistAssignmentModel).where(
+                ScreenPlaylistAssignmentModel.screen_id.in_(screen_ids),
+                ScreenPlaylistAssignmentModel.unassigned_at.is_(None),
+            )
+        )
+        return [to_assignment(model) for model in result]
+
+    async def apply_bulk_changes(
+        self,
+        *,
+        unassignments: list[ScreenPlaylistAssignment],
+        assignments: list[ScreenPlaylistAssignment],
+    ) -> None:
+        if unassignments:
+            assignment_ids = [assignment.id for assignment in unassignments]
+            models = list(
+                await self.session.scalars(
+                    select(ScreenPlaylistAssignmentModel)
+                    .where(ScreenPlaylistAssignmentModel.id.in_(assignment_ids))
+                    .order_by(ScreenPlaylistAssignmentModel.id)
+                    .with_for_update()
+                )
+            )
+            if len(models) != len(unassignments):
+                raise PersistenceError("an active screen assignment changed concurrently")
+            unassigned_at = {
+                assignment.id: assignment.unassigned_at for assignment in unassignments
+            }
+            for model in models:
+                model.unassigned_at = unassigned_at[model.id]
+            await flush_session(self.session, "bulk screen assignment unassign")
+
+        if assignments:
+            models = []
+            for assignment in assignments:
+                model = ScreenPlaylistAssignmentModel()
+                apply_assignment(assignment, model)
+                models.append(model)
+            self.session.add_all(models)
+            await flush_session(self.session, "bulk screen playlist assignment")
+
     async def delete_by_playlist_id(self, playlist_id: UUID) -> None:
         await self.session.execute(
             delete(ScreenPlaylistAssignmentModel).where(

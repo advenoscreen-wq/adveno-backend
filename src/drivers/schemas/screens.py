@@ -93,9 +93,8 @@ class ScreenResponse(UpdateScreenResponse):
 
 
 class ScreenConnectionResponse(BaseModel):
-    status: str
+    status: ScreenStatus
     last_seen_at: datetime | None
-    heartbeat_timeout_seconds: int
 
 
 class ScreenDetailSyncStateResponse(BaseModel):
@@ -306,6 +305,7 @@ class ScreenPlaylistMediaResponse(BaseModel):
     duration_seconds: int | None = Field(validation_alias=AliasPath("media", "duration_seconds"))
     status: MediaStatus = Field(validation_alias=AliasPath("media", "status"))
     media_url: str
+    thumbnail_url: str | None
 
 
 class ScreenPlaylistItemResponse(BaseModel):

@@ -19,7 +19,9 @@ Redis for short-lived/cache data, and Supabase Storage for media files.
   upload URLs. Media bytes live in Supabase Storage; PostgreSQL stores metadata
   and the object path.
 - **Playlists:** Create/read/update/delete/list playlists and their ordered
-  media items.
+  media items. List and detail responses include media URLs, duration totals,
+  active screen assignment summaries, and persisted sync details. Bulk screen
+  assignment replaces a playlist's full active screen set transactionally.
 - **Playback:** TVs submit idempotent playback events with start/completion
   times, media checksum, and playlist version for history and audit.
 - **TV settings access:** A short-lived PIN session adds protection to TV logout
@@ -28,7 +30,8 @@ Redis for short-lived/cache data, and Supabase Storage for media files.
 
 The versioned API is mounted at `/api/v1`. Interactive API documentation is at
 `/docs`; the Android TV request/response reference is in
-[`android-tv-api.md`](android-tv-api.md).
+[`android-tv-api.md`](android-tv-api.md). Management playlist contracts are
+documented in [`api_contract.md`](api_contract.md).
 
 ## Architecture and runtime
 
@@ -58,7 +61,7 @@ API and Redis; it does not run a local PostgreSQL service.
 | `screen_credentials` | **Hashed** TV credentials, last use and revocation history. A partial unique index permits at most one active credential per screen. |
 | `screen_admin_sessions` | **Hashed** PIN and temporary session token, owning user, activity/expiry/revocation timestamps. A valid session can authorize protected actions on any of that user's screens. Raw PINs and tokens are not persisted. |
 | `screen_sync_states` | One row per screen: desired and applied revisions, sync status, last attempt/success timestamps and last error. |
-| `media_assets` | User-owned media metadata: name/type/MIME type, storage path, file size, checksum, dimensions, duration and status. File bytes are in Storage. |
+| `media_assets` | User-owned media metadata: name/type/MIME type, original and nullable generated-thumbnail storage paths, file size, checksum, dimensions, duration and status. File bytes are in Storage. |
 | `playlists` | User-owned playlist name, description, version and timestamps. |
 | `playlist_items` | Ordered playlist entries referencing a media asset, with optional playback duration. |
 | `screen_playlist_assignments` | Assignment history between screens and playlists; `unassigned_at` marks ended assignments. At most one active assignment per screen. |
@@ -71,6 +74,8 @@ API and Redis; it does not run a local PostgreSQL service.
 - A playlist contains ordered items; each item references one media asset.
 - A screen has pairing-session and credential history, one sync-state row, and
   assignment history to playlists.
+- Bulk playlist assignment updates `screen_playlist_assignments` history and
+  `screen_sync_states.desired_revision`; it requires no schema migration.
 - Pairing sessions can exist before a screen is created; their screen reference
   is optional during that stage.
 - Playback events are deliberately independent snapshots, rather than

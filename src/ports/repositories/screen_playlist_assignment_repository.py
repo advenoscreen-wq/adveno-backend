@@ -23,6 +23,17 @@ class ScreenPlaylistAssignmentRepository(Protocol):
         self, playlist_ids: list[UUID]
     ) -> list[ScreenPlaylistAssignment]: ...
 
+    async def list_active_by_screen_ids(
+        self, screen_ids: list[UUID]
+    ) -> list[ScreenPlaylistAssignment]: ...
+
+    async def apply_bulk_changes(
+        self,
+        *,
+        unassignments: list[ScreenPlaylistAssignment],
+        assignments: list[ScreenPlaylistAssignment],
+    ) -> None: ...
+
     async def delete_by_playlist_id(self, playlist_id: UUID) -> None: ...
 
     async def save(self, assignment: ScreenPlaylistAssignment) -> ScreenPlaylistAssignment: ...

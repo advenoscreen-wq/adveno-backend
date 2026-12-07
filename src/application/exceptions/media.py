@@ -46,3 +46,21 @@ class MediaScreenNotFoundError(AppError):
             code="SCREEN_NOT_FOUND",
             status_code=404,
         )
+
+
+class InvalidMediaFileError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            "The uploaded file does not match the supported media type or size limits.",
+            code="INVALID_MEDIA_FILE",
+            status_code=422,
+        )
+
+
+class MediaInUseError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Media referenced by playlists cannot be deleted without force=true.",
+            code="MEDIA_IN_USE",
+            status_code=409,
+        )

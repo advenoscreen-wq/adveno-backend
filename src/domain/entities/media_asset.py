@@ -27,6 +27,7 @@ class MediaAsset:
     status: MediaStatus = MediaStatus.ACTIVE
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
+    thumbnail_path: str | None = None
 
     def __post_init__(self) -> None:
         if not self.name.strip() or not self.storage_path.strip():

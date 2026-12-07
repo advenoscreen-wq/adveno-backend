@@ -1,16 +1,19 @@
 """Playlist management routes for authenticated users."""
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response, status
 
 from application.use_cases.playlists.commands import (
+    AssignPlaylistScreensCommand,
     CreatePlaylistCommand,
     CreatePlaylistItemCommand,
     UpdatePlaylistCommand,
 )
 from drivers.routers.dependencies import CurrentUser
 from drivers.routers.playlists.dependencies import (
+    AssignPlaylistScreens,
     CreatePlaylist,
     DeletePlaylist,
     GetPlaylist,
@@ -19,7 +22,11 @@ from drivers.routers.playlists.dependencies import (
 )
 from drivers.schemas.common import PaginationResponse
 from drivers.schemas.playlists import (
+    AssignPlaylistScreensRequest,
+    AssignPlaylistScreensResponse,
     CreatePlaylistRequest,
+    PlaylistDetailsResponse,
+    PlaylistListItemResponse,
     PlaylistResponse,
     UpdatePlaylistRequest,
 )
@@ -58,37 +65,41 @@ async def create_playlist(
 @router.get(
     "/{playlist_id}",
     status_code=status.HTTP_200_OK,
-    response_model=PlaylistResponse,
+    response_model=PlaylistDetailsResponse,
 )
 async def get_playlist(
     playlist_id: UUID,
     current_user: CurrentUser,
     use_case: GetPlaylist,
-) -> PlaylistResponse:
-    playlist = await use_case(playlist_id=playlist_id, user_id=current_user.id)
-    return PlaylistResponse.from_entity(playlist)
+) -> PlaylistDetailsResponse:
+    result = await use_case(playlist_id=playlist_id, user_id=current_user.id)
+    return PlaylistDetailsResponse.from_result(result)
 
 
 @router.get(
     "",
     status_code=status.HTTP_200_OK,
-    response_model=PaginationResponse[PlaylistResponse],
+    response_model=PaginationResponse[PlaylistListItemResponse],
 )
 async def list_playlists(
     current_user: CurrentUser,
     use_case: ListPlaylists,
     filter_by_title: str | None = Query(default=None, max_length=255),
+    assigned: bool | None = Query(default=None),
+    sort: Literal["recent", "oldest", "name_asc"] = Query(default="recent"),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
-) -> PaginationResponse[PlaylistResponse]:
+) -> PaginationResponse[PlaylistListItemResponse]:
     result = await use_case(
         user_id=current_user.id,
         filter_by_title=filter_by_title,
+        assigned=assigned,
+        sort=sort,
         page=page,
         limit=limit,
     )
-    playlist_responses = [PlaylistResponse.from_entity(playlist) for playlist in result.items]
-    return PaginationResponse[PlaylistResponse](
+    playlist_responses = [PlaylistListItemResponse.from_result(item) for item in result.items]
+    return PaginationResponse[PlaylistListItemResponse](
         items=playlist_responses,
         total_pages=result.total_pages,
         total_items=result.total_items,
@@ -97,6 +108,27 @@ async def list_playlists(
         limit=result.limit,
         page=result.page,
     )
+
+
+@router.put(
+    "/{playlist_id}/screens",
+    status_code=status.HTTP_200_OK,
+    response_model=AssignPlaylistScreensResponse,
+)
+async def assign_playlist_screens(
+    playlist_id: UUID,
+    body: AssignPlaylistScreensRequest,
+    current_user: CurrentUser,
+    use_case: AssignPlaylistScreens,
+) -> AssignPlaylistScreensResponse:
+    result = await use_case(
+        AssignPlaylistScreensCommand(
+            playlist_id=playlist_id,
+            user_id=current_user.id,
+            screen_ids=body.screen_ids,
+        )
+    )
+    return AssignPlaylistScreensResponse.from_result(result)
 
 
 @router.put(

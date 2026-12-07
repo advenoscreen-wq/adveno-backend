@@ -26,3 +26,10 @@ class UpdatePlaylistCommand:
     name: str
     description: str | None
     items: list[CreatePlaylistItemCommand]
+
+
+@dataclass(frozen=True)
+class AssignPlaylistScreensCommand:
+    playlist_id: UUID
+    user_id: UUID
+    screen_ids: list[UUID]

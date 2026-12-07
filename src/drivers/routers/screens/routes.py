@@ -98,7 +98,6 @@ async def get_screen_playback_logs(
             limit=limit,
         )
     )
-    print(result.items)
     return ScreenPlaybackLogsResponse(
         summary=ScreenPlaybackLogSummaryResponse(
             events_today=result.summary.events_today,
@@ -272,6 +271,7 @@ async def report_screen_playback_events(
     credential: ScreenDeviceCredential,
 ) -> ReportScreenPlaybackEventsResponse:
     """Store completed ad playback events reported by this screen."""
+    print(*[event.played_at for event in body.events])
     result = await use_case(
         credential=credential,
         command=ReportScreenPlaybackEventsCommand(
@@ -424,7 +424,6 @@ async def get_screen(
         connection=ScreenConnectionResponse(
             status=result.connection_status,
             last_seen_at=result.screen.last_seen_at,
-            heartbeat_timeout_seconds=result.heartbeat_timeout_seconds,
         ),
         assigned_playlist=(
             PlaylistResponse.from_entity(result.assigned_playlist)

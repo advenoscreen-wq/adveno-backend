@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from adapters.repositories.media_asset_repository import SqlAlchemyMediaAssetRepository
 from adapters.repositories.playlist_item_repository import SqlAlchemyPlaylistItemRepository
@@ -15,8 +15,11 @@ from adapters.repositories.screen_playlist_assignment_repository import (
 from adapters.repositories.screen_sync_state_repository import (
     SqlAlchemyScreenSyncStateRepository,
 )
+from adapters.services.media_thumbnail_generator import MediaThumbnailGenerator
+from adapters.services.media_thumbnail_task import GenerateMediaThumbnailTask
 from adapters.services.storage.supabase_storage_service import SupabaseStorageService
 from application.use_cases.media.create_media_asset_use_case import CreateMediaAssetUseCase
+from application.use_cases.media.delete_media_asset_use_case import DeleteMediaAssetUseCase
 from application.use_cases.media.get_media_asset_use_case import GetMediaAssetUseCase
 from application.use_cases.media.list_media_assets_use_case import ListMediaAssetsUseCase
 from application.use_cases.media.request_media_replacement_upload_url_use_case import (
@@ -29,7 +32,7 @@ from application.use_cases.media.update_media_and_sync_use_case import (
     UpdateMediaAndSyncUseCase,
 )
 from drivers.database.database import session_dependency
-from drivers.routers.dependencies import SettingsDependency
+from drivers.routers.dependencies import SettingsDependency, get_session_factory
 from ports.repositories.media_asset_repository import MediaAssetRepository
 from ports.repositories.playlist_item_repository import PlaylistItemRepository
 from ports.repositories.playlist_repository import PlaylistRepository
@@ -59,6 +62,25 @@ def get_storage_service(settings: SettingsDependency) -> StorageService:
 StorageServiceDependency = Annotated[
     StorageService,
     Depends(get_storage_service),
+]
+
+
+def get_generate_media_thumbnail_task(
+    storage_service: StorageServiceDependency,
+    settings: SettingsDependency,
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> GenerateMediaThumbnailTask:
+    return GenerateMediaThumbnailTask(
+        session_factory=session_factory,
+        storage_service=storage_service,
+        generator=MediaThumbnailGenerator(),
+        bucket=settings.media_storage_bucket,
+    )
+
+
+GenerateMediaThumbnail = Annotated[
+    GenerateMediaThumbnailTask,
+    Depends(get_generate_media_thumbnail_task),
 ]
 
 
@@ -227,6 +249,44 @@ def get_update_media_and_sync_use_case(
         storage_service=storage_service,
         bucket=settings.media_storage_bucket,
     )
+
+
+def get_delete_media_asset_use_case(
+    media_repository: MediaAssetRepositoryDependency,
+    playlist_item_repository: Annotated[
+        PlaylistItemRepository,
+        Depends(get_playlist_item_repository),
+    ],
+    playlist_repository: Annotated[
+        PlaylistRepository,
+        Depends(get_playlist_repository),
+    ],
+    assignment_repository: Annotated[
+        ScreenPlaylistAssignmentRepository,
+        Depends(get_screen_playlist_assignment_repository),
+    ],
+    sync_state_repository: Annotated[
+        ScreenSyncStateRepository,
+        Depends(get_screen_sync_state_repository),
+    ],
+    storage_service: StorageServiceDependency,
+    settings: SettingsDependency,
+) -> DeleteMediaAssetUseCase:
+    return DeleteMediaAssetUseCase(
+        media_repository=media_repository,
+        playlist_item_repository=playlist_item_repository,
+        playlist_repository=playlist_repository,
+        assignment_repository=assignment_repository,
+        sync_state_repository=sync_state_repository,
+        storage_service=storage_service,
+        bucket=settings.media_storage_bucket,
+    )
+
+
+DeleteMediaAsset = Annotated[
+    DeleteMediaAssetUseCase,
+    Depends(get_delete_media_asset_use_case),
+]
 
 
 UpdateMediaAndSync = Annotated[

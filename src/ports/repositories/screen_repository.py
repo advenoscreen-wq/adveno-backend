@@ -34,6 +34,10 @@ class ScreenRepository(Protocol):
         self, screen_id: UUID, *, user_id: UUID | None = None, for_update: bool = False
     ) -> Screen | None: ...
 
+    async def get_owned_by_ids_for_update(
+        self, screen_ids: list[UUID], *, user_id: UUID
+    ) -> list[Screen]: ...
+
     async def get_by_screen_code(
         self, screen_code: str, *, user_id: UUID | None = None
     ) -> Screen | None: ...

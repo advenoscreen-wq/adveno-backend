@@ -75,6 +75,14 @@ class GetAssignedPlaylistUseCase:
                             bucket=self._bucket,
                             object_path=media.storage_path,
                         ),
+                        thumbnail_url=(
+                            self._storage_service.get_public_url(
+                                bucket=self._bucket,
+                                object_path=media.thumbnail_path,
+                            )
+                            if media.thumbnail_path
+                            else None
+                        ),
                     ),
                 )
             )

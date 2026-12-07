@@ -1,5 +1,6 @@
 """Shared API integration client backed by Postgres and Redis containers."""
 
+import hashlib
 from collections.abc import AsyncIterator
 from typing import Annotated
 from unittest.mock import AsyncMock, Mock
@@ -30,9 +31,12 @@ from drivers.routers.dependencies import (
     get_cache_service,
     get_oauth_provider,
 )
-from drivers.routers.media.dependencies import get_storage_service
+from drivers.routers.media.dependencies import (
+    get_generate_media_thumbnail_task,
+    get_storage_service,
+)
 from ports.services.oauth_provider import OAuthProvider
-from ports.services.storage_service import StorageService
+from ports.services.storage_service import StorageService, StoredObjectInfo
 
 ADMIN_ID = UUID("00000000-0000-0000-0000-000000000099")
 CALLBACK_USER_ID = UUID("00000000-0000-0000-0000-000000000001")
@@ -74,6 +78,34 @@ def storage_service() -> Mock:
     service.create_signed_upload_url = AsyncMock(
         return_value="https://storage.example/signed-upload"
     )
+    inspections: dict[str, int] = {}
+
+    async def inspect_object(*, bucket: str, object_path: str, max_size: int) -> StoredObjectInfo:
+        inspections[object_path] = inspections.get(object_path, 0) + 1
+        is_video = object_path.lower().endswith((".mp4", ".webm")) or inspections[object_path] > 1
+        return StoredObjectInfo(
+            size=2048,
+            mime_type=(
+                "video/webm"
+                if object_path.lower().endswith(".webm")
+                else "video/mp4"
+                if is_video
+                else "image/jpeg"
+                if object_path.lower().endswith((".jpg", ".jpeg"))
+                else "image/webp"
+                if object_path.lower().endswith(".webp")
+                else "image/png"
+            ),
+            checksum=hashlib.sha256(
+                f"{object_path}:{inspections[object_path]}".encode()
+            ).hexdigest(),
+            width=1920,
+            height=1080,
+            duration_seconds=40 if inspections[object_path] > 1 else 45 if is_video else None,
+        )
+
+    service.inspect_object = AsyncMock(side_effect=inspect_object)
+    service.delete_object = AsyncMock()
     service.get_public_url = Mock(
         side_effect=lambda *, bucket, object_path: (
             f"https://project.supabase.co/storage/v1/object/public/{bucket}/{object_path}"
@@ -132,6 +164,11 @@ async def api_app(
 
     app.dependency_overrides[get_access_token_user_id] = test_access_token_user_id
     app.dependency_overrides[get_storage_service] = lambda: storage_service
+
+    async def skip_thumbnail_generation(media_id: UUID, checksum: str, access_token: str) -> None:
+        return None
+
+    app.dependency_overrides[get_generate_media_thumbnail_task] = lambda: skip_thumbnail_generation
     try:
         yield app
     finally:

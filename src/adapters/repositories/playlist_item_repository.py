@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -67,6 +67,45 @@ class SqlAlchemyPlaylistItemRepository:
             delete(PlaylistItemModel).where(PlaylistItemModel.playlist_id == playlist_id)
         )
         await flush_session(self.session, "playlist items delete")
+
+    async def delete_media_from_playlists(
+        self, media_asset_id: UUID, playlist_ids: list[UUID]
+    ) -> None:
+        if not playlist_ids:
+            return
+        await self.session.execute(
+            delete(PlaylistItemModel).where(
+                PlaylistItemModel.media_asset_id == media_asset_id,
+                PlaylistItemModel.playlist_id.in_(playlist_ids),
+            )
+        )
+        for playlist_id in playlist_ids:
+            maximum = int(
+                await self.session.scalar(
+                    select(func.coalesce(func.max(PlaylistItemModel.position), 0)).where(
+                        PlaylistItemModel.playlist_id == playlist_id
+                    )
+                )
+                or 0
+            )
+            offset = maximum + 100_000
+            await self.session.execute(
+                update(PlaylistItemModel)
+                .where(PlaylistItemModel.playlist_id == playlist_id)
+                .values(position=PlaylistItemModel.position + offset)
+                .execution_options(synchronize_session=False)
+            )
+            await flush_session(self.session, "playlist item resequence staging")
+            remaining = list(
+                await self.session.scalars(
+                    select(PlaylistItemModel)
+                    .where(PlaylistItemModel.playlist_id == playlist_id)
+                    .order_by(PlaylistItemModel.position)
+                )
+            )
+            for position, item in enumerate(remaining, start=1):
+                item.position = position
+        await flush_session(self.session, "playlist item media removal and resequence")
 
     async def save(self, item: PlaylistItem) -> PlaylistItem:
         await self._validate_ownership(item)

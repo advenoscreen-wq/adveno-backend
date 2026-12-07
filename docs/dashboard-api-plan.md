@@ -54,7 +54,8 @@ zeroes.
 Returns daily playback-start counts for a bounded UTC date range. Optional
 `from` and `to` query parameters must be supplied together to select the range.
 When both are omitted, use the last seven complete UTC calendar days, ending at
-the current UTC midnight. Treat `from` as inclusive and `to` as exclusive.
+the current UTC date, including today and the six preceding dates. Treat
+`from` as inclusive and `to` as exclusive for explicitly requested ranges.
 Reject a range whose end precedes its start or whose span exceeds 90 days.
 Return every day in the range, including days with zero events, so the chart
 can render a continuous axis.
