@@ -1,0 +1,19 @@
+"""Application cache service port."""
+
+from typing import Protocol
+
+
+class CacheService(Protocol):
+    async def set(self, key: str, value: str, *, ttl_seconds: int) -> None: ...
+
+    async def get(self, key: str) -> str | None: ...
+
+    async def delete(self, key: str) -> None: ...
+
+    async def pop(self, key: str) -> str | None: ...
+
+    async def pop_json_field_if_matches(
+        self, key: str, field: str, expected_value: str
+    ) -> str | None: ...
+
+    async def increment_with_ttl(self, key: str, *, ttl_seconds: int) -> int: ...
