@@ -1,5 +1,7 @@
 """Integration tests for dashboard summary counts."""
 
+from uuid import UUID
+
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,7 +10,7 @@ from adapters.repositories.domain_repositories import SqlAlchemyScreenRepository
 from domain import Screen
 
 pytestmark = pytest.mark.integration
-ADMIN_ID = "00000000-0000-0000-0000-000000000099"
+ADMIN_ID = UUID("00000000-0000-0000-0000-000000000099")
 
 
 async def test_summary_counts_owned_screens_and_returns_empty_resource_counts(

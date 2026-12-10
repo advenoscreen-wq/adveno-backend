@@ -14,7 +14,7 @@ from application.use_cases.screens.commands import (
     ReportScreenPlaybackEventsCommand,
     VerifyScreenAdminSessionCommand,
 )
-from domain.value_object import SyncDisplayStatus
+from domain.value_object import ScreenStatus, SyncDisplayStatus
 from drivers.routers.dependencies import CurrentUser
 from drivers.routers.screens.dependencies import (
     AcknowledgeScreenSync,
@@ -422,7 +422,7 @@ async def get_screen(
         device_model=result.screen.device_model,
         app_version=result.screen.app_version,
         connection=ScreenConnectionResponse(
-            status=result.connection_status,
+            status=ScreenStatus(result.connection_status),
             last_seen_at=result.screen.last_seen_at,
         ),
         assigned_playlist=(

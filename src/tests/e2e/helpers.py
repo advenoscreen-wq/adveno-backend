@@ -1,15 +1,23 @@
 """Reusable HTTP workflows shared by end-to-end tests."""
 
+from typing import TypedDict, cast
+
 import httpx
 
 from domain.value_object import PairingSessionStatus, PairingType
+
+
+class PairedScreenResponse(TypedDict):
+    screen_id: str
+    screen_code: str
+    credential: str
 
 
 async def create_paired_screen(
     client: httpx.AsyncClient,
     *,
     name: str = "End-to-end TV",
-) -> dict[str, object]:
+) -> PairedScreenResponse:
     pairing_sessions_url = "/api/v1/pairing/sessions"
     created = await client.post(
         pairing_sessions_url,
@@ -34,4 +42,4 @@ async def create_paired_screen(
         json={"name": name, "device_model": "E2E model", "app_version": "1.0.0"},
     )
     assert response.status_code == 201
-    return response.json()
+    return cast(PairedScreenResponse, response.json())

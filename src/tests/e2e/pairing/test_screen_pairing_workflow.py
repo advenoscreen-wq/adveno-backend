@@ -164,7 +164,7 @@ async def test_reconnect_pairing_preserves_screen_and_rotates_credential(
         pairing_client,
         name="Lobby display",
     )
-    screen_id = UUID(screen_body["screen_id"])
+    screen_id = UUID(str(screen_body["screen_id"]))
     old_credential = str(screen_body["credential"])
 
     playlist_response = await pairing_client.post(

@@ -1,7 +1,7 @@
 """Unit tests for screen playback log aggregation behavior."""
 
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -14,8 +14,8 @@ from application.use_cases.screens.get_screen_playback_logs_use_case import (
 
 @pytest.mark.asyncio
 async def test_logs_use_case_builds_completion_and_integrity_data(
-    screen_repo,
-    storage_service,
+    screen_repo: Mock,
+    storage_service: Mock,
 ) -> None:
     screen_repo.get_by_id.return_value = object()
     events = AsyncMock()

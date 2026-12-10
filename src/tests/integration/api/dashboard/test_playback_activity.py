@@ -1,7 +1,7 @@
 """Integration tests for daily dashboard playback aggregation."""
 
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -12,7 +12,7 @@ from domain import Screen
 from drivers.database.models.screen_playback_event import ScreenPlaybackEventModel
 
 pytestmark = pytest.mark.integration
-ADMIN_ID = "00000000-0000-0000-0000-000000000099"
+ADMIN_ID = UUID("00000000-0000-0000-0000-000000000099")
 
 
 async def test_activity_counts_owned_events_and_zero_fills_days(

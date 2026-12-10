@@ -60,8 +60,11 @@ class GoogleCallbackUseCase:
         ):
             raise InvalidOAuthStateError("OAuth state is invalid or expired")
 
+        platform_value = attempt.get("platform")
+        if not isinstance(platform_value, str):
+            raise InvalidOAuthStateError("OAuth state is invalid or expired")
         try:
-            platform = OAuthPlatform(attempt.get("platform"))
+            platform = OAuthPlatform(platform_value)
         except (TypeError, ValueError) as error:
             raise InvalidOAuthStateError("OAuth state is invalid or expired") from error
 
