@@ -56,6 +56,7 @@ class Settings(BaseSettings):
         min_length=1,
     )
     mobile_handoff_ttl_seconds: int = Field(default=60, ge=1, le=300)
+    prometheus_metrics_token: SecretStr = SecretStr("")
     log_level: str = "INFO"
 
     @field_validator("environment")
@@ -90,6 +91,12 @@ class Settings(BaseSettings):
                 )
             if not self.session_cookie_secure:
                 raise ValueError("SESSION_COOKIE_SECURE must be true in production")
+            metrics_token = self.prometheus_metrics_token.get_secret_value()
+            if len(metrics_token) < 32 or metrics_token.startswith("replace-with-"):
+                raise ValueError(
+                    "PROMETHEUS_METRICS_TOKEN must be a non-placeholder value of at least "
+                    "32 characters in production"
+                )
         return self
 
 

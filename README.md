@@ -57,6 +57,12 @@ make pre-commit-all
 
 Install hooks with `uv run pre-commit install`.
 
+## Production observability
+
+The standalone production Docker Compose stack and its Prometheus, Loki,
+Tempo, Alloy, and Grafana setup are documented in
+[docs/observability.md](docs/observability.md).
+
 ## Architecture
 
 Production code lives directly under `src/` and follows the requested

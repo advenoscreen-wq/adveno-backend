@@ -1,9 +1,13 @@
 """FastAPI application factory."""
 
+import hmac
 from collections.abc import Callable
 from inspect import isawaitable
+from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from config.logging import configure_logging
 from config.settings import Settings, get_settings
@@ -23,6 +27,30 @@ def create_app(
     configure_logging(resolved_settings.log_level)
     app = FastAPI(title=resolved_settings.app_name, version=resolved_settings.app_version)
     register_exception_handlers(app)
+    metrics_token = resolved_settings.prometheus_metrics_token.get_secret_value()
+    if metrics_token:
+        Instrumentator(
+            should_ignore_untemplated=True,
+            excluded_handlers=["/_internal/metrics"],
+        ).instrument(app)
+
+        @app.get("/_internal/metrics", include_in_schema=False)
+        async def prometheus_metrics(
+            authorization: Annotated[str | None, Header()] = None,
+        ) -> Response:
+            expected_authorization = f"Bearer {metrics_token}"
+            if (
+                authorization is None
+                or not authorization.isascii()
+                or not hmac.compare_digest(authorization, expected_authorization)
+            ):
+                raise HTTPException(
+                    status_code=401,
+                    detail="Metrics authentication required",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
     session_factory = create_session_factory(resolved_settings)
     app.add_middleware(DatabaseTransactionMiddleware, session_factory=session_factory)
     app.state.session_factory = session_factory
