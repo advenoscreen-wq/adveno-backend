@@ -59,7 +59,7 @@ async def test_screen_management_rename_unassign_disconnect_and_delete(
         headers={"Authorization": f"Bearer {credential}"},
     )
     assert tv_playlist.status_code == 200
-    assert tv_playlist.json() is None
+    assert tv_playlist.json() == {"playlist": None, "items": []}
 
     disconnected = await client.post(
         f"/api/v1/screens/{screen_id}/disconnect",

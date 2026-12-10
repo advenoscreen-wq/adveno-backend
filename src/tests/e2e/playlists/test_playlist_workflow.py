@@ -25,8 +25,8 @@ async def test_playlist_workflow_reaches_tv_and_deletion_removes_assignment(
             "mime_type": "image/png",
             "storage_path": f"users/{USER_ID}/{uuid4().hex}/welcome.png",
             "file_size": 1024,
-            "width": 1280,
-            "height": 720,
+            "width": 1920,
+            "height": 1080,
         },
     )
     assert media_response.status_code == 201

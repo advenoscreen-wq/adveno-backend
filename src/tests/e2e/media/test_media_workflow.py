@@ -70,14 +70,14 @@ async def test_media_upload_registration_listing_and_replacement_workflow(
             "mime_type": "video/mp4",
             "storage_path": replacement_path,
             "file_size": 8192,
-            "duration_seconds": 40,
+            "duration_seconds": 45,
         },
     )
     assert replacement.status_code == 200
     updated = replacement.json()
     assert updated["name"] == "Lobby video"
     assert updated["media_type"] == "VIDEO"
-    assert updated["duration_seconds"] == 40
+    assert updated["duration_seconds"] == 45
     assert updated["storage_path"] == replacement_path
     assert updated["checksum"] != original["checksum"]
     assert updated["media_url"].endswith(replacement_path)
