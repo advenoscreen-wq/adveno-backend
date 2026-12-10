@@ -174,11 +174,16 @@ async def test_bulk_assignment_rolls_back_when_sync_revision_update_fails(
     )
     api_app.dependency_overrides[get_screen_sync_state_repository] = lambda: broken_repository
     try:
-        response = await client.put(
-            f"/api/v1/playlists/{playlist.id}/screens",
-            headers=AUTH_HEADERS,
-            json={"screen_ids": [str(screen.id)]},
-        )
+        transport = httpx.ASGITransport(app=api_app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url=str(client.base_url),
+        ) as isolated_client:
+            response = await isolated_client.put(
+                f"/api/v1/playlists/{playlist.id}/screens",
+                headers=AUTH_HEADERS,
+                json={"screen_ids": [str(screen.id)]},
+            )
     finally:
         api_app.dependency_overrides.pop(get_screen_sync_state_repository, None)
 

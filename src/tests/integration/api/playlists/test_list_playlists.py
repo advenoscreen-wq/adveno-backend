@@ -172,6 +172,7 @@ async def test_list_playlists_filters_assignments_and_includes_media_and_screen_
             "mime_type": "image/png",
             "media_url": "https://project.supabase.co/storage/v1/object/public/media/"
             f"users/{USER_ID}/folder/poster.png",
+            "thumbnail_url": None,
             "media_duration_seconds": None,
             "width": 1920,
             "height": 1080,

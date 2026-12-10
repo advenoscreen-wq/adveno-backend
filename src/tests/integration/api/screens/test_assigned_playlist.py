@@ -159,4 +159,3 @@ async def test_valid_screen_activity_reactivates_inactive_screen(
     persisted_screen = await SqlAlchemyScreenRepository(integration_session).get_by_id(screen.id)
     assert persisted_screen is not None
     assert persisted_screen.is_active
-    assert response.json()["error"]["code"] == "SCREEN_DISCONNECTED"

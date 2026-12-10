@@ -318,7 +318,7 @@ async def test_video_replacement_schedules_thumbnail_but_rename_does_not(
             "mime_type": "video/mp4",
             "storage_path": f"users/{USER_ID}/{uuid4().hex}/original.mp4",
             "file_size": 1024,
-            "duration_seconds": 40,
+            "duration_seconds": 45,
         },
     )
     assert original_response.status_code == 201

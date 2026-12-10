@@ -128,6 +128,7 @@ async def test_get_playlist_returns_ordered_media_and_active_screen_details(
             "mime_type": "video/mp4",
             "media_url": "https://project.supabase.co/storage/v1/object/public/media/"
             f"users/{USER_ID}/folder/video.mp4",
+            "thumbnail_url": None,
             "file_size": 4096,
             "media_duration_seconds": 35,
             "width": 1920,

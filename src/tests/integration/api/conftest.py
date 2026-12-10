@@ -82,7 +82,7 @@ def storage_service() -> Mock:
 
     async def inspect_object(*, bucket: str, object_path: str, max_size: int) -> StoredObjectInfo:
         inspections[object_path] = inspections.get(object_path, 0) + 1
-        is_video = object_path.lower().endswith((".mp4", ".webm")) or inspections[object_path] > 1
+        is_video = object_path.lower().endswith((".mp4", ".webm"))
         return StoredObjectInfo(
             size=2048,
             mime_type=(
@@ -101,7 +101,7 @@ def storage_service() -> Mock:
             ).hexdigest(),
             width=1920,
             height=1080,
-            duration_seconds=40 if inspections[object_path] > 1 else 45 if is_video else None,
+            duration_seconds=45 if is_video else None,
         )
 
     service.inspect_object = AsyncMock(side_effect=inspect_object)

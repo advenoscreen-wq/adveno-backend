@@ -240,7 +240,16 @@ class SqlAlchemyScreenRepository:
                 or_(ScreenModel.name.ilike(search), ScreenModel.screen_code.ilike(search))
             )
         if filter_by_status in {"ACTIVE", "INACTIVE"}:
-            statement = statement.where(ScreenModel.status == filter_by_status)
+            statement = statement.outerjoin(
+                ScreenSyncStateModel,
+                ScreenSyncStateModel.screen_id == ScreenModel.id,
+            ).where(
+                ScreenModel.status == filter_by_status,
+                or_(
+                    ScreenSyncStateModel.sync_status.is_(None),
+                    ScreenSyncStateModel.sync_status != "FAILED",
+                ),
+            )
         elif filter_by_status == "SYNC_ERROR":
             statement = statement.join(
                 ScreenSyncStateModel,
@@ -285,7 +294,13 @@ class SqlAlchemyScreenRepository:
                 or_(ScreenModel.name.ilike(search), ScreenModel.screen_code.ilike(search))
             )
         if filter_by_status in {"ACTIVE", "INACTIVE"}:
-            statement = statement.where(ScreenModel.status == filter_by_status)
+            statement = statement.where(
+                ScreenModel.status == filter_by_status,
+                or_(
+                    ScreenSyncStateModel.sync_status.is_(None),
+                    ScreenSyncStateModel.sync_status != "FAILED",
+                ),
+            )
         elif filter_by_status == "SYNC_ERROR":
             statement = statement.where(ScreenSyncStateModel.sync_status == "FAILED")
         result = await self.session.execute(
