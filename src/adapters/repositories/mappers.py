@@ -56,7 +56,9 @@ def to_screen(model: ScreenModel) -> Screen:
         device_model=model.device_model,
         app_version=model.app_version,
         status=ScreenStatus(model.status),
-        connection_status=ScreenConnectionStatus(model.connection_status),
+        connection_status=ScreenConnectionStatus(
+            model.connection_status or ScreenConnectionStatus.DISCONNECTED.value
+        ),
         connection_id=model.connection_id,
         last_seen_at=model.last_seen_at,
         last_successful_sync_at=model.last_successful_sync_at,

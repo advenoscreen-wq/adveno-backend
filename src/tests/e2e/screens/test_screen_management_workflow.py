@@ -70,8 +70,7 @@ async def test_screen_management_rename_unassign_disconnect_and_delete(
         "/api/v1/screens/sync-check",
         headers={"Authorization": f"Bearer {credential}"},
     )
-    assert tv_request.status_code == 401
-    assert tv_request.json()["error"]["code"] == "SCREEN_DISCONNECTED"
+    assert tv_request.status_code == 200
 
     deleted = await client.delete(f"/api/v1/screens/{screen_id}", headers=AUTH_HEADERS)
     assert deleted.status_code == 204

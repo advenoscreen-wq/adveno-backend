@@ -5,6 +5,8 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
+from ports.services.storage_service import StoredObjectInfo
+
 pytestmark = [pytest.mark.integration, pytest.mark.e2e]
 
 AUTH_HEADERS = {"Authorization": "Bearer valid-access-token"}
@@ -59,6 +61,20 @@ async def test_media_upload_registration_listing_and_replacement_workflow(
     )
     assert replacement_upload.status_code == 200
     replacement_path = replacement_upload.json()["storage_path"]
+
+    async def inspect_replaced_video(
+        *, bucket: str, object_path: str, max_size: int
+    ) -> StoredObjectInfo:
+        if object_path != replacement_path:
+            raise AssertionError("unexpected object path during replacement inspection")
+        return StoredObjectInfo(
+            size=8192,
+            mime_type="video/mp4",
+            checksum="b" * 64,
+            duration_seconds=45,
+        )
+
+    storage_service.inspect_object.side_effect = inspect_replaced_video
 
     replacement = await client.put(
         f"/api/v1/media/{original['id']}",
