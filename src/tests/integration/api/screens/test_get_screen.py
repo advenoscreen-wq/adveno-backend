@@ -53,6 +53,7 @@ async def test_get_screen_returns_null_assigned_playlist_when_unassigned(
     assert response.json()["id"] == str(screen.id)
     assert response.json()["assigned_playlist"] is None
     assert response.json()["connection"]["status"] == "ACTIVE"
+    assert response.json()["connection"]["realtime_status"] == "DISCONNECTED"
     assert response.json()["credential"]["status"] == "NEVER_ISSUED"
     assert response.json()["sync_state"] is None
     assert response.json()["latest_playback"] is None
@@ -131,6 +132,7 @@ async def test_get_screen_returns_connection_sync_credential_and_latest_playback
     assert response.status_code == 200
     body = response.json()
     assert body["connection"]["status"] == "ACTIVE"
+    assert body["connection"]["realtime_status"] == "DISCONNECTED"
     assert body["sync_state"]["desired_revision"] == 12
     assert body["sync_state"]["applied_revision"] == 10
     assert body["sync_state"]["display_status"] == "SYNCING"

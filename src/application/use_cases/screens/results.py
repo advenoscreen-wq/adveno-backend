@@ -12,6 +12,7 @@ from domain import (
     ScreenAdminSession,
     ScreenCredential,
     ScreenPlaybackEvent,
+    ScreenRemoteAction,
     ScreenSyncState,
     SyncDisplayStatus,
 )
@@ -146,3 +147,10 @@ class ProtectedScreenAdminSession:
     screen: Screen
     credential: ScreenCredential
     admin_session: ScreenAdminSession
+
+
+@dataclass(frozen=True)
+class SendScreenActionResult:
+    screen_id: UUID
+    action: ScreenRemoteAction
+    command_id: UUID | None

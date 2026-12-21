@@ -7,6 +7,7 @@ from domain import (
     MediaAsset,
     Playlist,
     Screen,
+    ScreenConnectionStatus,
     ScreenCredential,
     ScreenPlaybackEvent,
     ScreenSyncState,
@@ -33,6 +34,16 @@ class ScreenRepository(Protocol):
     async def get_by_id(
         self, screen_id: UUID, *, user_id: UUID | None = None, for_update: bool = False
     ) -> Screen | None: ...
+
+    async def set_connection_state(
+        self,
+        screen_id: UUID,
+        *,
+        connection_id: UUID,
+        status: ScreenConnectionStatus,
+    ) -> bool: ...
+
+    async def disconnect_all_connections(self) -> int: ...
 
     async def get_owned_by_ids_for_update(
         self, screen_ids: list[UUID], *, user_id: UUID

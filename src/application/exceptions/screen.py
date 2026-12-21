@@ -12,6 +12,15 @@ class ScreenNotFoundError(AppError):
         )
 
 
+class ScreenNotConnectedError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            "The screen does not have an active connection.",
+            code="SCREEN_NOT_CONNECTED",
+            status_code=409,
+        )
+
+
 class InvalidScreenPlaybackFilterError(AppError):
     def __init__(self) -> None:
         super().__init__(

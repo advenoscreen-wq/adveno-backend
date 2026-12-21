@@ -12,9 +12,13 @@ from application.use_cases.screens.commands import (
     GetScreenPlaybackLogsCommand,
     PlaybackEventData,
     ReportScreenPlaybackEventsCommand,
+    SendScreenActionCommand,
     VerifyScreenAdminSessionCommand,
 )
-from domain.value_object import ScreenStatus, SyncDisplayStatus
+from domain.value_object import (
+    ScreenRemoteAction,
+    SyncDisplayStatus,
+)
 from drivers.routers.dependencies import CurrentUser
 from drivers.routers.screens.dependencies import (
     AcknowledgeScreenSync,
@@ -22,7 +26,6 @@ from drivers.routers.screens.dependencies import (
     CheckScreenSync,
     CreateScreenAdminSession,
     DeleteScreen,
-    DisconnectScreen,
     GetAssignedPlaylist,
     GetScreen,
     GetScreenPlaybackLogs,
@@ -32,7 +35,9 @@ from drivers.routers.screens.dependencies import (
     ProtectedScreenAdminSessionDependency,
     ReportScreenPlaybackEvents,
     RevokeScreenAdminSession,
+    ScreenCommandDispatcherDependency,
     ScreenDeviceCredential,
+    SendScreenAction,
     UnassignPlaylist,
     UpdateScreen,
     VerifyScreenAdminSession,
@@ -63,6 +68,8 @@ from drivers.schemas.screens import (
     ScreenResponse,
     ScreenSyncAcknowledgmentRequest,
     ScreenSyncCheckResponse,
+    SendScreenActionRequest,
+    SendScreenActionResponse,
     UpdateScreenRequest,
     UpdateScreenResponse,
     VerifyScreenAdminSessionRequest,
@@ -184,9 +191,11 @@ async def get_assigned_playlist(
 async def logout_screen(
     use_case: LogoutScreen,
     authorization: ProtectedScreenAdminSessionDependency,
+    command_dispatcher: ScreenCommandDispatcherDependency,
 ) -> Response:
     """Revoke the TV credential after protected-session authorization."""
     await use_case(authorization)
+    await command_dispatcher.disconnect(authorization.screen.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -331,6 +340,7 @@ async def list_screens(
                 app_version=item.screen.app_version,
                 last_seen_at=item.screen.last_seen_at,
                 last_successful_sync_at=item.screen.last_successful_sync_at,
+                realtime_status=item.screen.connection_status,
                 assigned_playlist=(
                     ScreenListPlaylistResponse(
                         id=item.assigned_playlist.id,
@@ -422,8 +432,9 @@ async def get_screen(
         device_model=result.screen.device_model,
         app_version=result.screen.app_version,
         connection=ScreenConnectionResponse(
-            status=ScreenStatus(result.connection_status),
+            status=result.screen.status,
             last_seen_at=result.screen.last_seen_at,
+            realtime_status=result.screen.connection_status,
         ),
         assigned_playlist=(
             PlaylistResponse.from_entity(result.assigned_playlist)
@@ -556,10 +567,42 @@ async def update_screen(
 async def disconnect_screen(
     screen_id: UUID,
     current_user: CurrentUser,
-    use_case: DisconnectScreen,
+    use_case: SendScreenAction,
 ) -> Response:
-    await use_case(screen_id=screen_id, user_id=current_user.id)
+    await use_case(
+        SendScreenActionCommand(
+            screen_id=screen_id,
+            user_id=current_user.id,
+            action=ScreenRemoteAction.LOGOUT,
+        )
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{screen_id}/actions",
+    response_model=SendScreenActionResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def send_screen_action(
+    screen_id: UUID,
+    body: SendScreenActionRequest,
+    current_user: CurrentUser,
+    use_case: SendScreenAction,
+) -> SendScreenActionResponse:
+    result = await use_case(
+        SendScreenActionCommand(
+            screen_id=screen_id,
+            user_id=current_user.id,
+            action=body.action,
+        )
+    )
+    return SendScreenActionResponse(
+        screen_id=result.screen_id,
+        action=result.action,
+        command_id=result.command_id,
+        delivered=result.command_id is not None,
+    )
 
 
 @router.delete(
@@ -570,6 +613,14 @@ async def delete_screen(
     screen_id: UUID,
     current_user: CurrentUser,
     use_case: DeleteScreen,
+    send_action: SendScreenAction,
 ) -> Response:
+    await send_action(
+        SendScreenActionCommand(
+            screen_id=screen_id,
+            user_id=current_user.id,
+            action=ScreenRemoteAction.LOGOUT,
+        )
+    )
     await use_case(screen_id=screen_id, user_id=current_user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

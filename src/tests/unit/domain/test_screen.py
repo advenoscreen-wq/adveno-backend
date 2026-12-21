@@ -7,7 +7,7 @@ import pytest
 
 from domain import Screen, screen_code_prefix
 from domain.exceptions import InvalidStateTransition
-from domain.value_object import ScreenStatus
+from domain.value_object import ScreenConnectionStatus, ScreenStatus
 
 
 def test_screen_generates_unique_human_readable_code() -> None:
@@ -66,3 +66,21 @@ def test_screen_location_can_be_updated_or_cleared() -> None:
 
     screen.update_details(location=None, update_location=True)
     assert screen.location is None
+
+
+def test_screen_connection_state_tracks_the_current_connection_only() -> None:
+    screen = Screen(user_id=uuid4(), name="Lobby")
+    active_connection = uuid4()
+    replaced_connection = uuid4()
+
+    screen.mark_connection_open(active_connection)
+
+    assert screen.connection_status is ScreenConnectionStatus.CONNECTED
+    assert screen.connection_id == active_connection
+    screen.mark_connection_open(replaced_connection)
+    assert screen.connection_id == replaced_connection
+    assert screen.mark_connection_closed(active_connection) is False
+    assert screen.connection_status is ScreenConnectionStatus.CONNECTED
+    assert screen.mark_connection_closed(replaced_connection) is True
+    assert screen.connection_status.value == "DISCONNECTED"
+    assert screen.connection_id is None

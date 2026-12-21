@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +22,7 @@ from domain import (
     MediaAsset,
     Playlist,
     Screen,
+    ScreenConnectionStatus,
     ScreenCredential,
     ScreenPlaybackEvent,
     ScreenSyncState,
@@ -173,6 +174,38 @@ class SqlAlchemyScreenRepository:
             statement = statement.with_for_update()
         model = await self.session.scalar(statement)
         return to_screen(model) if model else None
+
+    async def set_connection_state(
+        self,
+        screen_id: UUID,
+        *,
+        connection_id: UUID,
+        status: ScreenConnectionStatus,
+    ) -> bool:
+        screen = await self.get_by_id(screen_id, for_update=True)
+        if screen is None:
+            return False
+        if status is ScreenConnectionStatus.CONNECTED:
+            screen.mark_connection_open(connection_id)
+            await self.update(screen)
+            return True
+        changed = screen.mark_connection_closed(connection_id)
+        if changed:
+            await self.update(screen)
+        return changed
+
+    async def disconnect_all_connections(self) -> int:
+        result = await self.session.execute(
+            update(ScreenModel)
+            .where(ScreenModel.connection_status == ScreenConnectionStatus.CONNECTED.value)
+            .values(
+                connection_status=ScreenConnectionStatus.DISCONNECTED.value,
+                connection_id=None,
+            )
+        )
+        if not isinstance(result, CursorResult):
+            return 0
+        return result.rowcount or 0
 
     async def get_owned_by_ids_for_update(
         self, screen_ids: list[UUID], *, user_id: UUID

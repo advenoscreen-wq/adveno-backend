@@ -22,7 +22,7 @@ USER_ID = UUID("00000000-0000-0000-0000-000000000099")
 AUTH_HEADERS = {"Authorization": "Bearer valid-access-token"}
 
 
-async def test_disconnect_screen_revokes_credential_and_preserves_screen_data(
+async def test_disconnect_screen_requests_logout_without_changing_database_state(
     client: httpx.AsyncClient,
     integration_session: AsyncSession,
 ) -> None:
@@ -54,15 +54,15 @@ async def test_disconnect_screen_revokes_credential_and_preserves_screen_data(
         user_id=USER_ID,
     )
     assert persisted_screen is not None
-    assert not persisted_screen.is_active
+    assert persisted_screen.is_active
     persisted_credential = await credential_repository.get_by_id(credential.id)
     assert persisted_credential is not None
-    assert persisted_credential.revoked_at is not None
-    assert await credential_repository.get_active_credential_by_screen(screen.id) is None
+    assert persisted_credential.revoked_at is None
+    assert await credential_repository.get_active_credential_by_screen(screen.id) is not None
     assert len(await assignment_repository.list_by_screen_id(screen.id)) == 1
 
 
-async def test_disconnect_screen_without_credential_is_idempotent(
+async def test_disconnect_screen_without_credential_does_not_change_screen_state(
     client: httpx.AsyncClient,
     integration_session: AsyncSession,
 ) -> None:
@@ -83,7 +83,7 @@ async def test_disconnect_screen_without_credential_is_idempotent(
         user_id=USER_ID,
     )
     assert disconnected is not None
-    assert not disconnected.is_active
+    assert disconnected.is_active
 
 
 async def test_disconnect_screen_returns_not_found_for_unknown_screen(
