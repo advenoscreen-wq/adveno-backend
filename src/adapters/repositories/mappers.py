@@ -17,6 +17,7 @@ from domain.value_object import (
     MediaType,
     PairingSessionStatus,
     PairingType,
+    ScreenConnectionStatus,
     ScreenStatus,
     SyncStatus,
     UserRole,
@@ -55,6 +56,8 @@ def to_screen(model: ScreenModel) -> Screen:
         device_model=model.device_model,
         app_version=model.app_version,
         status=ScreenStatus(model.status),
+        connection_status=ScreenConnectionStatus(model.connection_status),
+        connection_id=model.connection_id,
         last_seen_at=model.last_seen_at,
         last_successful_sync_at=model.last_successful_sync_at,
         created_at=model.created_at,
@@ -182,6 +185,8 @@ def apply_screen(entity: Screen, model: ScreenModel) -> None:
     model.device_model = entity.device_model
     model.app_version = entity.app_version
     model.status = entity.status.value
+    model.connection_status = entity.connection_status.value
+    model.connection_id = entity.connection_id
     model.last_seen_at = entity.last_seen_at
     model.last_successful_sync_at = entity.last_successful_sync_at
     model.updated_at = entity.updated_at

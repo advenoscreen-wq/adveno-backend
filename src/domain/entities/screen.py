@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 from domain.entities.common import utc_now, validate_timestamp
 from domain.exceptions import DomainError, InvalidStateTransition
-from domain.value_object import ScreenStatus
+from domain.value_object import ScreenConnectionStatus, ScreenStatus
 
 _SCREEN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -39,6 +39,8 @@ class Screen:
     app_version: str | None = None
     location: str | None = None
     status: ScreenStatus = ScreenStatus.ACTIVE
+    connection_status: ScreenConnectionStatus = ScreenConnectionStatus.DISCONNECTED
+    connection_id: UUID | None = None
     last_seen_at: datetime | None = None
     last_successful_sync_at: datetime | None = None
     created_at: datetime = field(default_factory=utc_now)
@@ -71,6 +73,8 @@ class Screen:
 
     def deactivate(self) -> None:
         self.status = ScreenStatus.INACTIVE
+        self.connection_status = ScreenConnectionStatus.DISCONNECTED
+        self.connection_id = None
         self.updated_at = utc_now()
 
     def rename(self, name: str) -> None:
@@ -125,6 +129,24 @@ class Screen:
         validate_timestamp(sync_at)
         self.last_successful_sync_at = sync_at
         self.updated_at = sync_at
+
+    def mark_connection_open(self, connection_id: UUID, *, at: datetime | None = None) -> None:
+        connected_at = at or utc_now()
+        validate_timestamp(connected_at)
+        self.connection_status = ScreenConnectionStatus.CONNECTED
+        self.connection_id = connection_id
+        self.last_seen_at = connected_at
+        self.updated_at = connected_at
+
+    def mark_connection_closed(self, connection_id: UUID, *, at: datetime | None = None) -> bool:
+        if self.connection_id != connection_id:
+            return False
+        disconnected_at = at or utc_now()
+        validate_timestamp(disconnected_at)
+        self.connection_status = ScreenConnectionStatus.DISCONNECTED
+        self.connection_id = None
+        self.updated_at = disconnected_at
+        return True
 
     def update_device_info(
         self,

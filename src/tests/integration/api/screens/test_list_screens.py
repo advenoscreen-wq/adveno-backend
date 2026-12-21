@@ -50,6 +50,7 @@ async def test_list_screens_returns_only_current_user_screens_with_pagination(
     assert body["has_next"] is True
     assert body["has_prev"] is True
     assert [item["id"] for item in body["items"]] == [str(expected_page[0].id)]
+    assert body["items"][0]["realtime_status"] == "DISCONNECTED"
 
 
 async def test_list_screens_requires_authentication(client: httpx.AsyncClient) -> None:

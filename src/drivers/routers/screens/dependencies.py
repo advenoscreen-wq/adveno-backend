@@ -1,10 +1,10 @@
 """Dependencies for screen management routes."""
 
-from typing import Annotated
+from typing import Annotated, cast
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request, WebSocket
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from adapters.repositories.media_asset_repository import SqlAlchemyMediaAssetRepository
 from adapters.repositories.playlist_item_repository import SqlAlchemyPlaylistItemRepository
@@ -57,6 +57,7 @@ from application.use_cases.screens.results import ProtectedScreenAdminSession
 from application.use_cases.screens.revoke_screen_admin_session_use_case import (
     RevokeScreenAdminSessionUseCase,
 )
+from application.use_cases.screens.send_screen_action_use_case import SendScreenActionUseCase
 from application.use_cases.screens.unassign_playlist_use_case import UnassignPlaylistUseCase
 from application.use_cases.screens.update_screen_use_case import UpdateScreenUseCase
 from application.use_cases.screens.verify_screen_admin_session_use_case import (
@@ -65,9 +66,11 @@ from application.use_cases.screens.verify_screen_admin_session_use_case import (
 from application.use_cases.screens.verify_screen_credential_use_case import (
     VerifyScreenCredentialUseCase,
 )
+from drivers.core.screen_connection_manager import ScreenConnectionManager
 from drivers.database.database import session_dependency
 from drivers.routers.dependencies import CacheService, PinHasherDependency, SettingsDependency
 from drivers.routers.media.dependencies import StorageServiceDependency
+from drivers.routers.screens.connection_service import ScreenConnectionService
 from ports.repositories.media_asset_repository import MediaAssetRepository
 from ports.repositories.playlist_item_repository import PlaylistItemRepository
 from ports.repositories.playlist_repository import PlaylistRepository
@@ -79,6 +82,7 @@ from ports.repositories.screen_playlist_assignment_repository import (
 )
 from ports.repositories.screen_repository import ScreenRepository
 from ports.repositories.screen_sync_state_repository import ScreenSyncStateRepository
+from ports.services.screen_command_dispatcher import ScreenCommandDispatcher
 
 
 def get_screen_repository(
@@ -505,6 +509,54 @@ def get_disconnect_screen_use_case(
 DisconnectScreen = Annotated[
     DisconnectScreenUseCase,
     Depends(get_disconnect_screen_use_case),
+]
+
+
+def get_screen_command_dispatcher(request: Request) -> ScreenCommandDispatcher:
+    return cast(ScreenCommandDispatcher, request.app.state.screen_connection_manager)
+
+
+ScreenCommandDispatcherDependency = Annotated[
+    ScreenCommandDispatcher,
+    Depends(get_screen_command_dispatcher),
+]
+
+
+def get_screen_connection_manager(websocket: WebSocket) -> ScreenConnectionManager:
+    return cast(ScreenConnectionManager, websocket.app.state.screen_connection_manager)
+
+
+ScreenConnectionManagerDependency = Annotated[
+    ScreenConnectionManager,
+    Depends(get_screen_connection_manager),
+]
+
+
+def get_screen_connection_service(websocket: WebSocket) -> ScreenConnectionService:
+    return ScreenConnectionService(
+        cast(async_sessionmaker[AsyncSession], websocket.app.state.session_factory)
+    )
+
+
+ScreenConnectionServiceDependency = Annotated[
+    ScreenConnectionService,
+    Depends(get_screen_connection_service),
+]
+
+
+def get_send_screen_action_use_case(
+    screen_repository: ScreenRepositoryDependency,
+    command_dispatcher: ScreenCommandDispatcherDependency,
+) -> SendScreenActionUseCase:
+    return SendScreenActionUseCase(
+        screen_repository=screen_repository,
+        command_dispatcher=command_dispatcher,
+    )
+
+
+SendScreenAction = Annotated[
+    SendScreenActionUseCase,
+    Depends(get_send_screen_action_use_case),
 ]
 
 

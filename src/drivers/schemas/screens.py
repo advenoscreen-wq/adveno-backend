@@ -19,6 +19,8 @@ from pydantic import (
 from domain.value_object import (
     MediaStatus,
     MediaType,
+    ScreenConnectionStatus,
+    ScreenRemoteAction,
     ScreenStatus,
     SyncDisplayStatus,
     SyncStatus,
@@ -95,6 +97,18 @@ class ScreenResponse(UpdateScreenResponse):
 class ScreenConnectionResponse(BaseModel):
     status: ScreenStatus
     last_seen_at: datetime | None
+    realtime_status: ScreenConnectionStatus
+
+
+class SendScreenActionRequest(BaseModel):
+    action: ScreenRemoteAction
+
+
+class SendScreenActionResponse(BaseModel):
+    screen_id: UUID
+    action: ScreenRemoteAction
+    command_id: UUID | None
+    delivered: bool
 
 
 class ScreenDetailSyncStateResponse(BaseModel):
@@ -156,6 +170,7 @@ class ScreenListItemResponse(UpdateScreenResponse):
     app_version: str | None
     last_seen_at: datetime | None
     last_successful_sync_at: datetime | None
+    realtime_status: ScreenConnectionStatus
     assigned_playlist: ScreenListPlaylistResponse | None
     sync_state: ScreenListSyncStateResponse | None
 

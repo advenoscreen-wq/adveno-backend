@@ -705,10 +705,79 @@ the referenced playlist or media has since been deleted.
 
 ### `POST /api/v1/screens/{screen_id}/disconnect`
 
-Revokes the screen's active TV credential, marks its persisted status
-`INACTIVE`, and preserves its screen record, playlist assignment, and history.
-Returns `204 NO CONTENT`; disconnecting an already disconnected screen is
-idempotent.
+Sends a `LOGOUT` action to the screen's WebSocket. The endpoint does not change
+database state; the TV handles the message and calls `POST /api/v1/screens/logout`
+to revoke its credential and mark itself `INACTIVE`. Returns `204 NO CONTENT`.
+
+### `POST /api/v1/screens/{screen_id}/actions`
+
+Send a dashboard action to one screen's authenticated WebSocket connection.
+Requires the normal user `Authorization: Bearer <access-token>` header and
+ownership of the screen.
+
+Request:
+
+```json
+{"action": "SYNC"}
+```
+
+`action` is one of `SYNC`, `PLAYBACK_PUSH`, or `LOGOUT`. Returns `202`:
+
+```json
+{
+  "screen_id": "00000000-0000-0000-0000-000000000001",
+  "action": "SYNC",
+  "command_id": "00000000-0000-0000-0000-000000000002",
+  "delivered": true
+}
+```
+
+`command_id` is `null` and `delivered` is `false` when a `LOGOUT` is accepted
+for a disconnected screen; no database state is changed by the action request.
+`SYNC` and `PLAYBACK_PUSH` require a live connection and return
+`409 SCREEN_NOT_CONNECTED` otherwise. A delivered command means it was written
+to the WebSocket; it does not confirm that the TV completed the action. The
+screen ID must belong to the authenticated user or the API returns
+`404 SCREEN_NOT_FOUND`.
+
+### `GET /api/v1/screens/connection` (WebSocket)
+
+Connect each TV using `wss://<api-host>/api/v1/screens/connection` and
+`Authorization: Bearer <screen-credential>`. The server validates the existing
+screen credential and derives the screen ID from it. The TV must not pass a
+screen ID in the URL or query string. Invalid, revoked, or missing credentials
+close the connection with code `4401`.
+
+After connection, the server sends:
+
+```json
+{"type":"CONNECTED","screen_id":"00000000-0000-0000-0000-000000000001","connection_id":"00000000-0000-0000-0000-000000000002"}
+```
+
+The TV sends `{"type":"HEARTBEAT"}` every 30 seconds; the server replies
+`{"type":"HEARTBEAT_ACK"}`. These messages do not revalidate credentials or
+write heartbeat data to the database. If no message arrives for 75 seconds,
+the server closes the socket and stores `DISCONNECTED`. Only one current
+connection is tracked per screen; a newer connection replaces the older one.
+Logout, disconnect, screen deletion, and reconnect credential replacement
+close the existing socket. The database connection state is exposed in screen
+list/detail as `realtime_status` (`CONNECTED` or `DISCONNECTED`). This is
+separate from the screen's stored `ACTIVE`/`INACTIVE` status. The server resets
+persisted connections to `DISCONNECTED` at startup and shutdown to clear
+connections left behind by process restarts.
+
+Dashboard commands arrive as:
+
+```json
+{"type":"ACTION","command_id":"00000000-0000-0000-0000-000000000002","action":"SYNC","issued_at":"2026-12-21T12:00:00Z"}
+```
+
+`SYNC` starts the TV's existing sync flow. `PLAYBACK_PUSH` asks it to send its
+locally queued playback events using the existing playback-events API. `LOGOUT`
+closes the socket; the server also revokes the screen credential and marks the
+screen inactive. The existing protected `POST /api/v1/screens/logout` endpoint
+performs the credential revocation and screen deactivation after the TV calls
+it, then the server closes that TV's WebSocket connection.
 
 ### `POST /api/v1/screens/logout`
 
@@ -734,6 +803,9 @@ the response includes device/app details, provision date, the stored screen
 status (`ACTIVE` or `INACTIVE`), sync state, credential status without credential secrets,
 and the latest recorded playback event with media details when that media still
 exists. Heartbeat timestamps are informational and do not determine screen status.
+The `connection` object also includes realtime WebSocket status (`CONNECTED` or
+`DISCONNECTED`); this describes the live command channel and remains separate
+from the stored screen status. Screen list items include this status too.
 Credential status is `ACTIVE`,
 `REVOKED`, or `NEVER_ISSUED`. A playback record with no completion time is
 reported as `INCOMPLETE`; that does not mean playback is currently active.

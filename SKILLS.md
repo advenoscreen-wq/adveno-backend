@@ -611,10 +611,10 @@ Suggested mapping:
   Invalid request data                                              422
 
   Missing/invalid                                                   401
-  authentication                
+  authentication
 
   Authenticated but not                                             403
-  permitted                     
+  permitted
 
   Resource not found                                                404
 
@@ -628,7 +628,7 @@ Suggested mapping:
   Unexpected internal failure                                       500
 
   Temporarily unavailable                                           503
-  dependency                    
+  dependency
   ---------------------------------------------------------------------
 
 Use a consistent error envelope for all application-level API errors. Do
@@ -872,7 +872,7 @@ Use **pytest** for all automated tests.
   Database migrations                Migration integration test
 
   Pairing-token security and         Unit and integration tests
-  lifecycle                          
+  lifecycle
   ---------------------------------------------------------------------
 
 Do not consider a feature complete when the implementation exists but

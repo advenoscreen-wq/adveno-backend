@@ -12,6 +12,7 @@ from application.use_cases.pairing.commands import (
     IssuePairedScreenCredentialCommand,
     VerifyScreenPairingSessionCommand,
 )
+from domain.value_object import PairingType, ScreenRemoteAction
 from drivers.routers.dependencies import CurrentUser
 from drivers.routers.pairing.dependencies import (
     ApproveScreenPairingSession,
@@ -21,6 +22,7 @@ from drivers.routers.pairing.dependencies import (
     IssuePairedScreenCredential,
     VerifyScreenPairingSession,
 )
+from drivers.routers.screens.dependencies import ScreenCommandDispatcherDependency
 from drivers.schemas.pairing import (
     ApproveScreenPairingSessionRequest,
     ApproveScreenPairingSessionResponse,
@@ -76,6 +78,7 @@ async def approve_screen_pairing_session(
     body: ApproveScreenPairingSessionRequest,
     current_user: CurrentUser,
     use_case: ApproveScreenPairingSession,
+    command_dispatcher: ScreenCommandDispatcherDependency,
     pairing_token: str = Header(alias="X-Pairing-Token"),
 ) -> ApproveScreenPairingSessionResponse:
     result = await use_case(
@@ -85,6 +88,8 @@ async def approve_screen_pairing_session(
             screen_id=body.screen_id,
         )
     )
+    if result.pairing_type is PairingType.RECONNECT_EXISTING and result.screen_id is not None:
+        await command_dispatcher.dispatch(result.screen_id, ScreenRemoteAction.LOGOUT)
     return ApproveScreenPairingSessionResponse(
         session_id=result.session_id,
         pairing_type=result.pairing_type,
@@ -129,6 +134,7 @@ async def create_paired_screen(
 async def issue_paired_screen_credential(
     session_id: UUID,
     use_case: IssuePairedScreenCredential,
+    command_dispatcher: ScreenCommandDispatcherDependency,
     pairing_token: str = Header(alias="X-Pairing-Token"),
 ) -> IssuePairedScreenCredentialResponse:
     result = await use_case(
@@ -137,6 +143,7 @@ async def issue_paired_screen_credential(
             pairing_token=pairing_token,
         )
     )
+    await command_dispatcher.dispatch(result.screen_id, ScreenRemoteAction.LOGOUT)
     return IssuePairedScreenCredentialResponse(
         screen_id=result.screen_id,
         credential=result.credential,

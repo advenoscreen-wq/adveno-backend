@@ -15,6 +15,7 @@ dependencies = [
     { name = "asyncpg" },
     { name = "bs4" },
     { name = "fastapi" },
+    { name = "flowblueprint" },
     { name = "httpx" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-distro" },
@@ -50,6 +51,7 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.30,<1" },
     { name = "bs4", specifier = ">=0.0.2" },
     { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "flowblueprint", specifier = "==0.2.1a0" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "opentelemetry-api", specifier = ">=1.46.1" },
     { name = "opentelemetry-distro", specifier = ">=0.67b1" },
@@ -460,6 +462,28 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/a1/cf/05bcdacabdc0aec7dc8e19d76281bd82325df62dae3b6430e9ba57397689/filelock-4.2.10.tar.gz", hash = "sha256:fcc3c0cb8bfe7f4b3bb0e231c04b15dbad068cb3c2515f343d8fde4dce93bd5d", size = 670595, upload-time = "2026-11-09T18:58:00.54Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ef/90/5d0096a325aa0f83ba7a3968bfb485b67e32c947bdf9cd0fcb4b485be718/filelock-4.2.10-py3-none-any.whl", hash = "sha256:9479aaeb4db20b5a53e3da28493edd24720b66b8a0b84030aa56ccdf243d6857", size = 218040, upload-time = "2026-11-09T18:57:59.088Z" },
+]
+
+[[package]]
+name = "flowblueprint"
+version = "0.2.1a0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "funcloom" },
+    { name = "refactrail" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/61/e4/1e7407e47613fe14a8824038d3c731d77a97f717391f951fe7b9d4f605f5/flowblueprint-0.2.1a0.tar.gz", hash = "sha256:17cc4683b4ab1f2925cc4f27ec7c65cb0eec998a5d2191816a01d46e4f78043a", size = 73497, upload-time = "2026-10-06T20:13:42.825Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0f/57/0bf1e5fa1c147c314a9eeb99029ad7222854ba2beb2a761cfa4b7e5d5ff4/flowblueprint-0.2.1a0-py3-none-any.whl", hash = "sha256:dda6ed5fcd8684201e89d1b82eec7943b85c889812407533de7f23fce0edd5ea", size = 67597, upload-time = "2026-10-06T20:13:41.547Z" },
+]
+
+[[package]]
+name = "funcloom"
+version = "0.10.5a0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/38/14/7bc190d385729bb27d20cb4dcb1ae7a850056e18eb0137ae112009e0ddf1/funcloom-0.10.5a0.tar.gz", hash = "sha256:3a53e424fa6a95700331311874f70d906798ba189bf6c941781b34105281d074", size = 267762, upload-time = "2026-10-06T20:12:34.211Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7b/14/21648f781f36b8de1c6a9389e497d5a80c8a1e02f528ee1ce93caeafb2ee/funcloom-0.10.5a0-py3-none-any.whl", hash = "sha256:4db595c43e7e6141360b1be880dc266338444865b6f1088c34fa716e6230e20d", size = 164123, upload-time = "2026-10-06T20:12:32.666Z" },
 ]
 
 [[package]]
@@ -1337,6 +1361,34 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/51/93/05e7d4a65285066a74f48697f9b9cde5cfce71398033d69ed83c3d98f5c9/redis-7.4.1.tar.gz", hash = "sha256:1a1df5067062cf7cbe677994e391f8ee0840f499d370f1a71266e0dd3aa9308e", size = 4945742, upload-time = "2026-06-05T09:10:06.703Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4a/2e/2677f3f93dae0497e7e33b6637302e7f3744efc553f34231183e32584885/redis-7.4.1-py3-none-any.whl", hash = "sha256:1fa4647af1c5e93a2c685aa248ee44cce092691146d41390518dabe9a99839b0", size = 410171, upload-time = "2026-06-05T09:10:05.128Z" },
+]
+
+[[package]]
+name = "refactrail"
+version = "0.5.1a0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "funcloom" },
+    { name = "refactrail-core" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/63/73/53469bf0935105851accb5b7be9b776c76fb295cc5379feaead6a3c7335f/refactrail-0.5.1a0.tar.gz", hash = "sha256:b8e4b25426bd581deadc3e3066ff66280c9e68f01d6723e26964f6a31208b007", size = 237801, upload-time = "2026-10-06T20:15:29.511Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3a/6e/336e6bc973aa3eb47fe50d3345e0bce3c898e41de3524e8a1eb672615aae/refactrail-0.5.1a0-py3-none-any.whl", hash = "sha256:c7217627f5eb29b6b8bf66d8eab7c475412c0f1c7dff1252d4acf89258045a33", size = 149925, upload-time = "2026-10-06T20:15:27.956Z" },
+]
+
+[[package]]
+name = "refactrail-core"
+version = "0.5.1a0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/71/13/7e7c8ef68608a288ea8666840f4d9f25663728b6f2de284cf4f283800262/refactrail_core-0.5.1a0-cp312-abi3-macosx_10_12_x86_64.whl", hash = "sha256:e9e3fbeb7f5a049926dbceaf052c47c540d6820786755431a57ff2aa1eb17338", size = 1993800, upload-time = "2026-10-06T20:14:40.49Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/84/f0e6acbfc30001c0ec0205014a3725acf9289988448ff2e5d2febe9b2930/refactrail_core-0.5.1a0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:dda22ea3c19810a9229075fdad11f61a3461a181b5245089149e4e9bb019d3e2", size = 1889489, upload-time = "2026-10-06T20:14:42.195Z" },
+    { url = "https://files.pythonhosted.org/packages/82/80/dae9db13be2ddc7554cf223292bf3931eb6a5250f545c5919c671592c443/refactrail_core-0.5.1a0-cp312-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:6b9c3968cc3781d7f9a1f31f52a87f798920527fe818510704379da07e080b02", size = 1971148, upload-time = "2026-10-06T20:14:43.706Z" },
+    { url = "https://files.pythonhosted.org/packages/4c/24/f3cc2d53a7723230d2bc03fb863d585e593bd69662d4f8752d654de26301/refactrail_core-0.5.1a0-cp312-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:d9048610ef53bd67d6e9f74acc30cc47429fb616494faccc43f8958b34e52279", size = 2065560, upload-time = "2026-10-06T20:14:45.185Z" },
+    { url = "https://files.pythonhosted.org/packages/08/6b/75edfcc08c639863478790f66122dcfb64dd2f6fc1365c39db5a137d4856/refactrail_core-0.5.1a0-cp312-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:daf4050a7b0223d7b649c17f9d98306f9cfbceaab75f7d9edf41b4d1f6cef02c", size = 2149346, upload-time = "2026-10-06T20:14:47.071Z" },
+    { url = "https://files.pythonhosted.org/packages/85/dd/5c20938e30074ae54a5bb1f30a08c78ba7a41d2d2818af5283cce6e38446/refactrail_core-0.5.1a0-cp312-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:c62ce87ef7e027236d57ffd966dbbc3d3504fbf9a793ca42ba51bd41ecb2cab0", size = 2286029, upload-time = "2026-10-06T20:14:48.799Z" },
+    { url = "https://files.pythonhosted.org/packages/ab/a4/7f262bdb756f78c8ca42484779508e3f3ce16258ae3c7259e609c40d85b4/refactrail_core-0.5.1a0-cp312-abi3-win_amd64.whl", hash = "sha256:658009feddcf87a15de36f4e9c0fc70705ed49a9b88d3acdd35529d4f9ddf562", size = 1955735, upload-time = "2026-10-06T20:14:50.501Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/ac/bb46194596e65a22dd28ea028a300acae606205113697274d899b7147395/refactrail_core-0.5.1a0-py3-none-any.whl", hash = "sha256:a2503e5f21ad81fce60f105e69e718a902f440a0001cdb7ba779ea543692298b", size = 3397, upload-time = "2026-10-06T20:14:51.964Z" },
 ]
 
 [[package]]

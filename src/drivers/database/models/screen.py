@@ -27,6 +27,11 @@ class ScreenModel(Base):
         UniqueConstraint("screen_code", name="uq_screens_screen_code"),
         CheckConstraint("length(trim(screen_code)) > 0", name="ck_screens_screen_code"),
         CheckConstraint("length(trim(name)) > 0", name="ck_screens_name"),
+        CheckConstraint(
+            "(connection_status = 'CONNECTED' AND connection_id IS NOT NULL) OR "
+            "(connection_status = 'DISCONNECTED' AND connection_id IS NULL)",
+            name="ck_screens_connection_state",
+        ),
         Index("ix_screens_status", "status"),
         Index("ix_screens_user_id", "user_id"),
     )
@@ -41,6 +46,10 @@ class ScreenModel(Base):
     device_model: Mapped[str | None] = mapped_column(String(255))
     app_version: Mapped[str | None] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="ACTIVE")
+    connection_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="DISCONNECTED", server_default="DISCONNECTED"
+    )
+    connection_id: Mapped[UUID | None] = mapped_column(UUIDColumn)
     last_seen_at: Mapped[datetime | None] = mapped_column(Timestamp)
     last_successful_sync_at: Mapped[datetime | None] = mapped_column(Timestamp)
     created_at: Mapped[datetime] = mapped_column(

@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
+from domain.value_object import ScreenRemoteAction
+
 
 @dataclass(frozen=True)
 class AcknowledgeScreenSyncCommand:
@@ -43,6 +45,13 @@ class GetScreenPlaybackLogsCommand:
 @dataclass(frozen=True)
 class VerifyScreenAdminSessionCommand:
     pin: str
+
+
+@dataclass(frozen=True)
+class SendScreenActionCommand:
+    screen_id: UUID
+    user_id: UUID
+    action: ScreenRemoteAction
 
 
 @dataclass(frozen=True)
