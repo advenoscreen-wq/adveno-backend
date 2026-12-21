@@ -82,5 +82,5 @@ def test_screen_connection_state_tracks_the_current_connection_only() -> None:
     assert screen.mark_connection_closed(active_connection) is False
     assert screen.connection_status is ScreenConnectionStatus.CONNECTED
     assert screen.mark_connection_closed(replaced_connection) is True
-    assert screen.connection_status is ScreenConnectionStatus.DISCONNECTED
+    assert screen.connection_status.value == "DISCONNECTED"
     assert screen.connection_id is None
